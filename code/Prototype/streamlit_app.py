@@ -189,7 +189,6 @@ def _source_label(context, known):
 
 @trace_planning
 def _render_planning():
-    st.subheader("Ledendienst Planning")
     database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
     database.initialize()
     identity = _planner_identity()
@@ -200,16 +199,18 @@ def _render_planning():
             try:
                 catalog = sessions.catalog()
             except ValueError as exc:
+                st.subheader("Ledendienst Planning")
                 st.error(str(exc))
                 return
             _restore_candidate_sources(sessions, active_session.session_id)
     if not active_session or st.session_state.get("planning-resumed") != active_session.session_id:
+        st.subheader("Ledendienst Planning")
         _planning_entry(database, identity, active_session)
         return
     period = active_session.period
     context = st.container(key="planner-context")
     context_col, action_col = context.columns((4, 1))
-    context_col.markdown(f"**Actieve planningsperiode** · {_period_label(period)}")
+    context_col.markdown(f"**Ledendienst Planning** · {_period_label(period)}", help="Actieve planningsperiode")
     if action_col.button("Andere planning", key="start-new-planning"):
         for key in ("planning-resumed", "planning-mode", "planning-from", "planning-until", "planning-review"):
             st.session_state.pop(key, None)
@@ -225,7 +226,7 @@ def _render_planning():
     reviewing = st.session_state.get("planning-review") == active_session.session_id
     if not reviewing:
         stylesheet = files("dvk").joinpath("planner_dashboard.css").read_text(encoding="utf-8")
-        st.markdown(f"<style>{stylesheet}</style>", unsafe_allow_html=True)
+        st.html(f"<style>{stylesheet}</style>")
     work_area = st.container(key=None if reviewing else "planner-workspace")
 
     candidate_context = st.session_state.get("candidate-context")
@@ -310,13 +311,14 @@ def _render_planning():
 def _render_dashboard_sources(container, candidate_context, known, period, success, attempt, source_bookings, load_error):
     status, details = container.columns((2, 1), gap="small")
     with status:
-        st.caption(_source_label(candidate_context, known))
+        source_label = _source_label(candidate_context, known)
+        if candidate_context and (candidate_context.historical_backlog is None
+                                  or not candidate_context.historical_backlog.available):
+            source_label += " · Historische urenbron niet beschikbaar. Bekijk de brondetails."
+        st.caption(source_label)
         if not known:
             st.warning("De Sportlink-bezetting is onbekend voor deze periode. "
                        "Ga naar Databronnen om feitelijke inroosteringen handmatig op te halen.")
-        if candidate_context and (candidate_context.historical_backlog is None
-                                  or not candidate_context.historical_backlog.available):
-            st.caption("Historische urenbron niet beschikbaar. Bekijk de brondetails.")
         if load_error or (candidate_context and candidate_context.error):
             st.error(load_error or candidate_context.error)
         if attempt and attempt["status"] == "Mislukt":
@@ -443,10 +445,11 @@ def _render_capacity(rows, known):
             f'<span style="flex:{count};background:{color};min-height:0.6rem"></span>'
             for count, color in zip(counts, colors) if count
         )
-        st.markdown(f'<div aria-hidden="true" style="display:flex;overflow:hidden;border-radius:0.35rem">{segments}</div>',
-                    unsafe_allow_html=True)
-        st.caption(" · ".join(f"{label} {count} ({percent}%)"
-                              for label, count, percent in zip(labels, counts, capacity.percentages)))
+        legend = " · ".join(f"{label} {count} ({percent}%)"
+                            for label, count, percent in zip(labels, counts, capacity.percentages))
+        st.html(f'<div class="planner-occupancy">'
+                f'<div style="display:flex;overflow:hidden;border-radius:.35rem" aria-hidden="true">{segments}</div>'
+                f'<div style="font-size:.82rem;line-height:1.3;margin-top:.2rem">{legend}</div></div>')
 
 
 def _roster_row(row, known):
@@ -531,10 +534,19 @@ def _render_dashboard_candidates(database, identity, context, known, service, ne
         return None, None, ()
 
     uncertain = sum(control.status == "niet betrouwbaar beoordeelbaar" for control in result.controls)
-    if uncertain:
-        st.warning(f"{uncertain} leden zijn niet betrouwbaar beoordeelbaar. Raadpleeg Taakplichtcontrole voor toelichting.")
-    if any(control.status == "afwijking" for control in result.controls):
-        st.warning("De Sportlink-urenverplichting wijkt bij enkele leden af van de DVK-afleiding. De Sportlink-urenpositie blijft leidend.")
+    differs = any(control.status == "afwijking" for control in result.controls)
+    if uncertain or differs:
+        notices = []
+        if uncertain:
+            notices.append(f"{uncertain} niet betrouwbaar beoordeelbaar")
+        if differs:
+            notices.append("afwijkende urenverplichting")
+        with st.container(key="planner-candidate-notices"):
+            with st.expander("Waarschuwing · " + " · ".join(notices)):
+                if uncertain:
+                    st.warning(f"{uncertain} leden zijn niet betrouwbaar beoordeelbaar. Raadpleeg Taakplichtcontrole voor toelichting.")
+                if differs:
+                    st.warning("De Sportlink-urenverplichting wijkt bij enkele leden af van de DVK-afleiding. De Sportlink-urenpositie blijft leidend.")
     if not result.planned:
         st.info("Geen kandidaatvoorstellen: de maximumbezetting is bereikt." if not need.remaining_capacity
                 else "Geen kandidaatvoorstellen: er zijn geen geschikte kandidaten voor deze dienst.")
