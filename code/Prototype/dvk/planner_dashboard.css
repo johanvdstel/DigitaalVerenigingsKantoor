@@ -1,0 +1,156 @@
+@media (min-width: 1100px) and (min-height: 720px) {
+    /* Only the active planner uses the viewport layout. Other screens retain normal page flow. */
+    .stMainBlockContainer:has(.st-key-planner-workspace) {
+        padding: 3.45rem 1.25rem 1.1rem;
+        height: 100dvh;
+        box-sizing: border-box;
+    }
+    .stMainBlockContainer:has(.st-key-planner-workspace) > [data-testid="stVerticalBlock"] {
+        height: 100%;
+        gap: .28rem;
+        min-height: 0;
+    }
+    .stMainBlockContainer:has(.st-key-planner-workspace) h1 {
+        font-size: 1.12rem;
+        padding: 0;
+        line-height: 1.25;
+    }
+    .stMainBlockContainer:has(.st-key-planner-workspace) h3 {
+        font-size: 1rem;
+        padding: .22rem 0;
+    }
+    .stMainBlockContainer:has(.st-key-planner-workspace) [data-testid="stSubheader"] h3 {
+        font-size: 1.06rem;
+    }
+    .stMainBlockContainer:has(.st-key-planner-workspace) p { margin-bottom: 0; }
+    .st-key-planner-context [data-testid="stVerticalBlock"],
+    .st-key-planner-source-summary [data-testid="stVerticalBlock"],
+    .st-key-planner-capacity [data-testid="stVerticalBlock"],
+    .st-key-planner-workspace [data-testid="stVerticalBlock"] { gap: .25rem; }
+    .st-key-planner-context button,
+    .st-key-planner-workspace button,
+    .st-key-planner-actionbar button { min-height: 1.8rem; padding: .1rem .42rem; }
+    .st-key-planner-capacity [data-testid="stMetricValue"] { font-size: 1.5rem; }
+    .st-key-planner-capacity [data-testid="stMetricLabel"] { min-height: 0; }
+    .st-key-planner-source-summary [data-testid="stAlert"],
+    .st-key-planner-workspace [data-testid="stAlert"] { padding: .2rem .4rem; }
+    .st-key-planner-source-summary [data-testid="stAlert"] p,
+    .st-key-planner-workspace [data-testid="stAlert"] p { font-size: .81rem; }
+    .st-key-planner-source-summary {
+        max-height: 4.7rem;
+        overflow: auto;
+    }
+    .st-key-planner-source-summary:has(details[open]) {
+        max-height: min(18rem, 38dvh);
+    }
+    [data-testid="stLayoutWrapper"]:has(> .st-key-planner-workspace) {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    .st-key-planner-workspace {
+        height: 100%;
+        min-height: 0;
+        overflow: hidden;
+    }
+    .st-key-planner-workspace > [data-testid="stLayoutWrapper"],
+    .st-key-planner-workspace [data-testid="stHorizontalBlock"],
+    .st-key-planner-workspace [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+    .st-key-planner-workspace [data-testid="stLayoutWrapper"]:has(> :is(.st-key-planner-roster-pane,.st-key-planner-candidate-pane,.st-key-planner-fixture-pane)) { height: 100%; min-height: 0; }
+    .st-key-planner-workspace [data-testid="stColumn"] { height: 100%; min-height: 0; }
+    :is(.st-key-planner-roster-pane,.st-key-planner-candidate-pane,.st-key-planner-fixture-pane) > * { flex-shrink: 0; }
+    :is(.st-key-planner-roster-pane,.st-key-planner-candidate-pane,.st-key-planner-fixture-pane) {
+        height: 100%;
+        min-height: 0;
+        overflow: auto;
+        scrollbar-gutter: stable;
+        border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+        border-radius: .45rem;
+        padding: .35rem .4rem;
+    }
+    :is(.st-key-planner-roster-pane,.st-key-planner-candidate-pane,.st-key-planner-fixture-pane) h3 {
+        background: color-mix(in srgb, #2878c2 14%, transparent);
+        border-radius: .25rem;
+        padding-inline: .4rem;
+    }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"]),
+    .st-key-planner-roster-columns,
+    .st-key-planner-candidate-columns {
+        display: grid;
+        align-items: center;
+        gap: .16rem;
+        padding: .11rem .15rem;
+        border-bottom: 1px solid color-mix(in srgb, currentColor 14%, transparent);
+    }
+    :is([class*="st-key-planner-roster-row-"],.st-key-planner-roster-columns) {
+        grid-template-columns: 5.05rem minmax(0, 1fr) repeat(4, minmax(1.5rem, .25fr));
+    }
+    :is([class*="st-key-planner-candidate-row-"],.st-key-planner-candidate-columns) {
+        grid-template-columns: 1.45rem minmax(0, 1fr) 2.35rem 2.65rem 2.85rem;
+    }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"],.st-key-planner-roster-columns,.st-key-planner-candidate-columns) p {
+        font-size: .81rem;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"]) button {
+        width: 100%;
+        text-align: left;
+        justify-content: flex-start;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        padding: .1rem .14rem;
+    }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"]):has(button[kind="primary"]) {
+        background: color-mix(in srgb, #3489eb 23%, transparent);
+        border-radius: .2rem;
+    }
+    .st-key-planner-actionbar {
+        border-top: 1px solid color-mix(in srgb, currentColor 23%, transparent);
+        padding: .35rem 0 0;
+    }
+    .st-key-planner-actionbar [data-testid="stVerticalBlock"] { gap: .18rem; }
+    .st-key-planner-actionbar p { font-size: .86rem; }
+
+    .st-key-planner-workspace [data-testid="stVerticalBlock"] { gap: .18rem; }
+    .st-key-planner-capacity [data-testid="stMetric"] { gap: 0; }
+    .st-key-planner-source-summary summary { padding-block: .1rem; }
+    .st-key-planner-workspace :is([data-testid="stMarkdown"],[data-testid="stCaptionContainer"]) p { overflow-wrap: anywhere; }
+    .st-key-planner-roster-pane > [data-testid="stLayoutWrapper"]:has(> .st-key-planner-roster-list) {
+        flex: 1 1 0;
+        min-height: 0;
+    }
+    .st-key-planner-roster-list { height: 100%; overflow: auto; }
+    .st-key-planner-roster-list > * { flex-shrink: 0; }
+    .st-key-planner-roster-pane > [data-testid="stLayoutWrapper"]:has(> .st-key-planner-duty-details) {
+        max-height: 36%;
+        overflow: auto;
+    }
+    .st-key-planner-duty-details:not(:empty) {
+        border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+        padding-top: .25rem;
+    }
+    .st-key-planner-fixture-pane table { width: 100%; margin: 0; }
+    .st-key-planner-fixture-pane :is(th,td) { padding: .12rem .3rem; font-size: .84rem; }
+    .stMainBlockContainer:has(.st-key-planner-workspace) :is([data-testid="stMarkdownContainer"],[data-testid="stCaptionContainer"]) {
+        margin-bottom: 0;
+    }
+    .stMain:has(.st-key-planner-workspace) { overflow: hidden; }
+    .st-key-planner-context [data-testid="stHorizontalBlock"] { align-items: center; }
+    .st-key-planner-workspace [data-testid="stHeadingWithActionElements"] { min-height: 1.65rem; }
+    .st-key-planner-workspace [data-testid="stCaptionContainer"] p { line-height: 1.25; }
+    .st-key-planner-source-summary { max-height: min(6rem, 18dvh); }
+    .st-key-planner-source-summary:has(details[open]) { max-height: min(18rem, 38dvh); }
+    .st-key-planner-masthead [data-testid="stHorizontalBlock"] { align-items: center; gap: .8rem; }
+    .st-key-planner-masthead [data-testid="stCaptionContainer"] p { text-align: right; overflow-wrap: anywhere; }
+    .st-key-planner-source-summary [data-testid="stCaptionContainer"] p { line-height: 1.25; }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"]) button[kind="primary"] {
+        background: transparent;
+        color: inherit;
+        font-weight: 650;
+    }
+    :is([class*="st-key-planner-roster-row-"],[class*="st-key-planner-candidate-row-"]) button:focus-visible {
+        outline: 2px solid #3489eb;
+        outline-offset: 1px;
+    }
+}

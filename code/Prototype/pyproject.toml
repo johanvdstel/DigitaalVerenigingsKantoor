@@ -17,7 +17,7 @@ where = ["."]
 include = ["dvk*"]
 
 [tool.setuptools.package-data]
-dvk = ["configuration/*.csv"]
+dvk = ["configuration/*.csv", "planner_dashboard.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

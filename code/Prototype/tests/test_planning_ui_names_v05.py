@@ -58,7 +58,9 @@ def test_service_names_and_totals_with_existing_kies_selection(tmp_path, count):
     else:
         assert shown["Geen boekingen"] == 1
     assert app.session_state["selected_service_id"] == binding.service.service_id
-    assert any(f"SL {count} · DVK 1 · Vrij" in caption.value for caption in app.caption)
+    app.button(key="planner-review").click().run()
+    roster = next(node.value for node in app.dataframe if "Max." in node.value.columns)
+    assert (roster.iloc[0][["SL", "DVK"]].tolist()) == [count, 1]
     assert snapshot(db) == before
 
 
@@ -77,7 +79,11 @@ def test_shielded_and_unlinked_original_names_keep_separate_overlapping_rows(tmp
     app.run()
     shown = Counter(item.value for item in app.markdown)
     assert shown["Afgeschermd"] == 2 and shown["Onbekende synthetische naam"] == 1
-    assert any("SL 3 · DVK 0" in caption.value for caption in app.caption)
+    app.button(key="planner-review").click().run()
+    roster = next(node.value for node in app.dataframe if "Max." in node.value.columns)
+    bar = roster[(roster["Tijd"] == f"{slot.starts_at:%H:%M}–{slot.ends_at:%H:%M}")
+                 & (roster["Dienst"] == slot.service_type)]
+    assert [3, 0] in bar[["SL", "DVK"]].values.tolist()
     ns = helpers()
     source = SimpleNamespace(volunteer_name="Bronnaam", task_code="761", starts_at=slot.starts_at, ends_at=slot.ends_at)
     assert ns["_sportlink_booking_names"](slot, catalog.bindings(PERIOD), (source,)) == ("Bronnaam",)

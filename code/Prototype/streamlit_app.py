@@ -5,6 +5,7 @@ from dvk.candidate_presenter import KICKOFF_PRIORITY_LABELS, priority_explanatio
 from datetime import date, datetime, time, timedelta
 from hashlib import sha256
 from itertools import groupby
+from importlib.resources import files
 from pathlib import Path
 from uuid import uuid4
 
@@ -88,8 +89,13 @@ def _vriendelijke_waarom(proposal) -> str:
 
 
 st.set_page_config(page_title="DVK — Digitaal Verenigingskantoor", page_icon="📋", layout="wide")
-st.title("CKC Digitaal Verenigingskantoor (DVK)")
-st.caption(active_application_version(__file__))
+if st.session_state.get("dvk-screen") == "planning" and st.session_state.get("planning-resumed"):
+    title, version = st.container(key="planner-masthead").columns((1, 2), gap="small")
+    title.title("CKC Digitaal Verenigingskantoor (DVK)")
+    version.caption(active_application_version(__file__))
+else:
+    st.title("CKC Digitaal Verenigingskantoor (DVK)")
+    st.caption(active_application_version(__file__))
 
 
 def _clear_period_widgets():
@@ -201,7 +207,8 @@ def _render_planning():
         _planning_entry(database, identity, active_session)
         return
     period = active_session.period
-    context_col, action_col = st.columns((4, 1))
+    context = st.container(key="planner-context")
+    context_col, action_col = context.columns((4, 1))
     context_col.markdown(f"**Actieve planningsperiode** · {_period_label(period)}")
     if action_col.button("Andere planning", key="start-new-planning"):
         for key in ("planning-resumed", "planning-mode", "planning-from", "planning-until", "planning-review"):
@@ -213,9 +220,13 @@ def _render_planning():
     if active_session.source_revision and active_session.catalog is None:
         st.warning("Deze bewaarde sessie heeft nog geen ingelezen lokale catalogus. "
                    "Gebruik Dienstencatalogus opnieuw laden onder Databronnen.")
-    source_summary = st.container()
-    metrics = st.container()
-    work_area = st.container()
+    source_summary = st.container(key="planner-source-summary")
+    metrics = st.container(key="planner-capacity")
+    reviewing = st.session_state.get("planning-review") == active_session.session_id
+    if not reviewing:
+        stylesheet = files("dvk").joinpath("planner_dashboard.css").read_text(encoding="utf-8")
+        st.markdown(f"<style>{stylesheet}</style>", unsafe_allow_html=True)
+    work_area = st.container(key=None if reviewing else "planner-workspace")
 
     candidate_context = st.session_state.get("candidate-context")
     with database.unit_of_work() as uow:
@@ -238,7 +249,7 @@ def _render_planning():
                               source_bookings, load_error)
     with metrics:
         _render_capacity(overview.services, known)
-    if st.session_state.get("planning-review") == active_session.session_id:
+    if reviewing:
         with work_area:
             st.subheader("Planning beoordelen")
             st.caption(_period_label(period))
@@ -263,38 +274,42 @@ def _render_planning():
 
     with work_area:
         roster, candidates, fixtures = st.columns((36, 35, 29), gap="small")
-    with roster:
+    roster_pane = roster.container(key="planner-roster-pane")
+    with roster_pane:
         st.markdown("### Rooster Ledendiensten")
-        selected_id = _render_roster(overview.services, known)
+        with st.container(key="planner-roster-list"):
+            selected_id = _render_roster(overview.services, known)
         service = next((item for item in services if item.service_id == selected_id), None)
-        if service:
-            st.markdown(f"**Geselecteerde dienst · {service.service_type}** · {_datum_met_dag(service.starts_at)}")
-            st.caption(f"{service.starts_at:%H:%M}–{service.ends_at:%H:%M} · {service.location}")
-            st.markdown("**Ingeroosterd in Sportlink**")
-            if known:
-                for name in _sportlink_booking_names(service, bindings, source_bookings) or ("Geen boekingen",):
-                    st.write(name)
-            else:
-                st.write("Onbekend")
-            st.markdown("**Tijdelijke DVK-indelingen**")
-            _render_temporary(database, identity,
-                              tuple(row for row in temporary_rows if row.service == service), "duty")
-    if message := st.session_state.pop("undo-planning-result", None):
-        roster.success(message)
-    if message := st.session_state.pop("planner-assignment-result", None):
-        roster.success(message)
+        with st.container(key="planner-duty-details"):
+            if service:
+                st.markdown(f"**Geselecteerde dienst · {service.service_type}** · {_datum_met_dag(service.starts_at)}")
+                st.caption(f"{service.starts_at:%H:%M}–{service.ends_at:%H:%M} · {service.location}")
+                st.markdown("**Ingeroosterd in Sportlink**")
+                if known:
+                    for name in _sportlink_booking_names(service, bindings, source_bookings) or ("Geen boekingen",):
+                        st.write(name)
+                else:
+                    st.write("Onbekend")
+                st.markdown("**Tijdelijke DVK-indelingen**")
+                _render_temporary(database, identity,
+                                  tuple(row for row in temporary_rows if row.service == service), "duty")
+            if message := st.session_state.pop("undo-planning-result", None):
+                st.success(message)
+            if message := st.session_state.pop("planner-assignment-result", None):
+                st.success(message)
     need = next((item for item in needs if item.service_id == selected_id), None)
-    with candidates:
+    with candidates.container(key="planner-candidate-pane"):
         result, focus, selected = _render_dashboard_candidates(
             database, identity, candidate_context, known, service, need,
         )
-    with fixtures:
+    with fixtures.container(key="planner-fixture-pane"):
         _render_dashboard_fixtures(overview.matches, candidate_context, service, result, focus)
     _render_dashboard_actions(database, identity, active_session, service, need, selected)
 
 
 def _render_dashboard_sources(container, candidate_context, known, period, success, attempt, source_bookings, load_error):
-    with container:
+    status, details = container.columns((2, 1), gap="small")
+    with status:
         st.caption(_source_label(candidate_context, known))
         if not known:
             st.warning("De Sportlink-bezetting is onbekend voor deze periode. "
@@ -311,6 +326,7 @@ def _render_dashboard_sources(container, candidate_context, known, period, succe
         if candidate_context and candidate_context.error is None and any(
                 signal.severity in {"ERROR", "WARNING"} for signal in candidate_context.source.signals):
             st.info("Bij enkele personen zijn bronafwijkingen gemeld. De overige kandidaten worden normaal beoordeeld.")
+    with details:
         with st.expander("Bronstatus bekijken"):
             st.dataframe(planning_source_rows(
                 context=candidate_context, load_error=load_error,
@@ -442,23 +458,28 @@ def _roster_row(row, known):
 
 def _render_roster(rows, known):
     only_free = st.checkbox("Alleen diensten met vrije capaciteit", key="planner-free-only", disabled=not known)
-    st.caption("Max. = maximum · SL = Sportlink · DVK = tijdelijk · — = onbekend")
+    st.caption("Max. = maximum · SL = Sportlink · DVK = tijdelijk", help="Een streep betekent onbekend.")
     selected = st.session_state.get("selected_service_id")
     visible = [row for row in rows if not (only_free and known) or row.remaining_capacity > 0]
     if not visible:
         st.info("Geen diensten met vrije capaciteit." if only_free and known else "Geen diensten in de gekozen periode.")
     if selected and all(row.service_id != selected for row in visible):
         st.caption("De geselecteerde dienst valt buiten het filter. De details blijven hieronder beschikbaar.")
-    with st.container(height=310, border=True):
-        for day, group in groupby(visible, key=lambda row: row.starts_at.date()):
-            st.markdown(f"**{day:%d-%m-%Y}**")
-            for row in group:
-                fields = _roster_row(row, known)
-                label = f"{fields['Tijd']} · {fields['Dienst']}"
-                st.button(label, key=f"planner-duty-{row.service_id}",
+    with st.container(key="planner-roster-columns"):
+        for heading in ("Tijd", "Dienst", "Max.", "SL", "DVK", "Vrij"):
+            st.markdown(f"**{heading}**")
+    for day, group in groupby(visible, key=lambda row: row.starts_at.date()):
+        st.markdown(f"**{day:%d-%m-%Y}**")
+        for row in group:
+            fields = _roster_row(row, known)
+            with st.container(key=f"planner-roster-row-{row.service_id}"):
+                st.markdown(fields["Tijd"])
+                st.button(fields["Dienst"], key=f"planner-duty-{row.service_id}",
+                          help=f"{fields['Datum']} · {fields['Tijd']} · {fields['Dienst']}",
                           type="primary" if selected == row.service_id else "secondary",
                           on_click=_select_dashboard_service, args=(row.service_id,))
-                st.caption(f"Max. {fields['Max.']} · SL {fields['SL']} · DVK {fields['DVK']} · Vrij {fields['Vrij']}")
+                for field in ("Max.", "SL", "DVK", "Vrij"):
+                    st.markdown(str(fields[field]))
     return selected
 
 
@@ -529,23 +550,31 @@ def _render_dashboard_candidates(database, identity, context, known, service, ne
     limit = st.session_state.get(limit_key, 24)
     picks = []
     st.caption(f"{need.remaining_capacity} vrije plaatsen · {len(proposals)} kandidaten")
-    with st.container(height=400, border=True):
-        for group, items in groupby(proposals[:limit], key=lambda p: _candidate_group(p, priorities[p.person_id])):
-            st.markdown(f"**{group}**")
-            for proposal in items:
-                case = cases[proposal.person_id]
-                focused = focus_id == proposal.proposal_id
-                st.button(case.person.name, key=f"candidate-detail-{stamp}-{proposal.person_id}",
-                          type="primary" if focused else "secondary",
-                          on_click=_set_candidate_focus, args=(focus_key, proposal.proposal_id,))
-                history = proposal.previous_season_backlog if proposal.previous_season_considered else "Onbekend"
-                kickoff = proposal.match_starts_at.strftime("%H:%M") if proposal.match_starts_at else "—"
-                st.caption(f"{proposal.team_id or 'Team onbekend'} · Open {proposal.E} u · Historie {history} · Aftrap {kickoff}")
-                if st.checkbox(f"Indelen · {case.person.name}", key=f"candidate-pick-{stamp}-{proposal.person_id}"):
+    with st.container(key="planner-candidate-columns"):
+        for heading in ("✓", "Naam / team", "Open", "Hist.", "Aftrap"):
+            st.markdown(f"**{heading}**")
+    for group, items in groupby(proposals[:limit], key=lambda p: _candidate_group(p, priorities[p.person_id])):
+        st.markdown(f"**{group}**")
+        for proposal in items:
+            case = cases[proposal.person_id]
+            focused = focus_id == proposal.proposal_id
+            history = proposal.previous_season_backlog if proposal.previous_season_considered else "?"
+            kickoff = proposal.match_starts_at.strftime("%H:%M") if proposal.match_starts_at else "—"
+            with st.container(key=f"planner-candidate-row-{proposal.priority_rank}"):
+                if st.checkbox(f"Indelen · {case.person.name}", key=f"candidate-pick-{stamp}-{proposal.person_id}",
+                               label_visibility="collapsed"):
                     picks.append((proposal, case))
-        if limit < len(proposals):
-            st.button(f"Meer kandidaten ({len(proposals) - limit})", key=f"candidate-more-{stamp}",
-                      on_click=_show_more_candidates, args=(limit_key, limit))
+                with st.container():
+                    st.button(case.person.name, key=f"candidate-detail-{stamp}-{proposal.person_id}",
+                              type="primary" if focused else "secondary",
+                              on_click=_set_candidate_focus, args=(focus_key, proposal.proposal_id,))
+                    st.caption(proposal.team_id or "Team onbekend")
+                st.markdown(str(proposal.E))
+                st.markdown(str(history), help="Historische achterstand onbekend" if history == "?" else None)
+                st.markdown(kickoff)
+    if limit < len(proposals):
+        st.button(f"Meer kandidaten ({len(proposals) - limit})", key=f"candidate-more-{stamp}",
+                  on_click=_show_more_candidates, args=(limit_key, limit))
     focus = next((proposal for proposal in proposals if proposal.proposal_id == focus_id), None)
     return result, focus, tuple(picks)
 
@@ -593,9 +622,14 @@ def _render_dashboard_fixtures(matches, context, service, result, focus):
     priority = next(item for item in result.priorities if item.person_id == focus.person_id)
     st.markdown(f"**{case.person.name}**")
     st.caption(f"{focus.team_id or 'Team onbekend'} · {_candidate_group(focus, priority)} · Rang {focus.priority_rank}")
-    st.write(f"Taakplicht {focus.A} u · Correctie {focus.B} u · Gerealiseerd {focus.C} u · Ingeroosterd {focus.D} u")
-    st.write(f"Openstaand {focus.E} u · Historie " +
-             (f"{focus.previous_season_backlog} u" if focus.previous_season_considered else "onbekend"))
+    hours = (
+        ("Taakplicht", f"{focus.A} u"), ("Correctie", f"{focus.B} u"),
+        ("Gerealiseerd", f"{focus.C} u"), ("Ingeroosterd", f"{focus.D} u"),
+        ("Openstaand", f"{focus.E} u"),
+        ("Historie", f"{focus.previous_season_backlog} u" if focus.previous_season_considered else "onbekend"),
+    )
+    st.markdown("| Urenopbouw | Uren |\n|:---|---:|\n" +
+                "\n".join(f"| {label} | {value} |" for label, value in hours))
     st.caption(_vriendelijke_wedstrijdcontext(focus.match_relation))
     if relevant:
         st.caption(f"Aftrap {_datum_met_dag(relevant.starts_at)} om {relevant.starts_at:%H:%M}")
@@ -630,7 +664,7 @@ def _render_dashboard_actions(database, identity, session, service, need, select
             problem = PlanningApplicationService(identity, uow=uow).selection_problem(
                 person_ids=tuple(proposal.person_id for proposal, _ in selected), service=service, staffing_need=need,
             )
-    with (getattr(st, "bottom", None) or st.container()):
+    with st.container(key="planner-actionbar"):
         summary, assign, review = st.columns((2, 1, 1))
         duty = (f"{service.service_type} · {_datum_met_dag(service.starts_at)} "
                 f"{service.starts_at:%H:%M}–{service.ends_at:%H:%M}") if service else "Geen dienst geselecteerd"
