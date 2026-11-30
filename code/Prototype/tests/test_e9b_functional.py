@@ -1,6 +1,7 @@
 """E9B regression contracts with synthetic files, isolated storage and mocked APIs."""
 from dataclasses import replace
 from datetime import date, timedelta
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +10,6 @@ from unittest.mock import MagicMock, Mock
 
 import pytest
 
-import streamlit_app as ui
 from dvk.export_set import destination_state, possible_assignments, publish_export_set, recover_export_set
 from dvk.function_classification import FunctionClassifier, LEGACY_CLASSIFICATION_CSV
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -20,6 +20,15 @@ from test_candidate_context_v05 import context, exports, propose, service
 from test_new_planning_9a2 import open_page, sources
 from test_programma_team_linking_v05 import row
 from test_volunteer_planning_integration_v05 import seed_work, snapshot
+
+
+@pytest.fixture
+def app_module():
+    path = Path(__file__).parents[1] / "streamlit_app.py"
+    spec = spec_from_file_location("e9b_test_streamlit_app", path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def api_counts(calls):
@@ -193,10 +202,10 @@ def test_export_publication_cancellation_failure_and_restart(sources, monkeypatc
     (date(2026, 11, 30), date(2026, 12, 7)),
     (date(2026, 12, 31), date(2027, 1, 4)),
 ])
-def test_next_calendar_week(today, monday):
-    assert ui._default_planning_date(today, "Week") == monday
-    assert ui._default_planning_date(today, "Dag") == today
-    assert ui._default_planning_date(today, "Periode") == today
+def test_next_calendar_week(today, monday, app_module):
+    assert app_module._default_planning_date(today, "Week") == monday
+    assert app_module._default_planning_date(today, "Dag") == today
+    assert app_module._default_planning_date(today, "Periode") == today
 
 
 def test_graphical_capacity_is_capped_per_service():
@@ -256,20 +265,20 @@ def test_o1_notices_use_duty_population_but_keep_source_rows():
     ([row()], "Geen bruikbare wedstrijden in deze periode."),
     (None, "Wedstrijdcontext onbekend. Bekijk de bronstatus."),
 ])
-def test_o2_empty_match_messages(monkeypatch, raw, expected):
+def test_o2_empty_match_messages(monkeypatch, raw, expected, app_module):
     streamlit = Mock()
-    monkeypatch.setattr(ui, "st", streamlit)
-    ui._render_dashboard_fixtures((), context(rows=raw) if raw is not None else None, None, None, None)
+    monkeypatch.setattr(app_module, "st", streamlit)
+    app_module._render_dashboard_fixtures((), context(rows=raw) if raw is not None else None, None, None, None)
     streamlit.info.assert_called_once_with(expected)
 
 
 
-def test_o2_no_usable_match_on_selected_day_keeps_full_program(monkeypatch):
+def test_o2_no_usable_match_on_selected_day_keeps_full_program(monkeypatch, app_module):
     streamlit = Mock()
-    monkeypatch.setattr(ui, "st", streamlit)
+    monkeypatch.setattr(app_module, "st", streamlit)
     source = context(rows=[row()])
     streamlit.expander.return_value = MagicMock()
-    ui._render_dashboard_fixtures(source.program.matches, source, service(), None, None)
+    app_module._render_dashboard_fixtures(source.program.matches, source, service(), None, None)
     streamlit.caption.assert_any_call("Geen bruikbare wedstrijden op de dag van de geselecteerde dienst.")
     streamlit.expander.assert_called_once_with("Volledig programma · 1 wedstrijden")
 
