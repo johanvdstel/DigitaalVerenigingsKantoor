@@ -27,7 +27,7 @@ def serve(root, count, mixed, port, historical=False):
     tests = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory(prefix="dvk-browser-synthetic-") as directory:
         target = Path(directory)/"streamlit_app.py"
-        body = (root/"streamlit_app.py").read_text().replace("value=datetime.now(TZ).date()", "value=date(2026,10,19)")
+        body = (root/"streamlit_app.py").read_text().replace("value=_default_planning_date(datetime.now(TZ).date(), mode)", "value=date(2026,10,19)")
         body = body.replace("value=date.today()", "value=date(2026,10,19)")
         header = f"""from __future__ import annotations
 import sys, time as probe_time, json as probe_json

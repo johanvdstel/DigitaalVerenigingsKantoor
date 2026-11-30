@@ -76,14 +76,14 @@ def test_open_sources_reports_files_independently_and_does_not_create_database(t
     app = app_at(tmp_path)
     app.button(key="nav-sources").click().run()
     assert not app.exception
-    csv_rows, api_rows = (data.value.set_index("Databron") for data in app.dataframe)
+    csv_rows, api_rows, history_rows = (data.value.set_index("Databron") for data in app.dataframe)
     assert csv_rows.loc["Teams.csv", "Beschikbaarheid"] == "Ontbreekt"
     assert csv_rows.loc["Teams.csv", "Verplicht"] == "Ja"
     assert csv_rows.loc["Commissies.csv", "Beschikbaarheid"] == "Niet leesbaar"
     assert csv_rows.loc["Leden.csv", "Beschikbaarheid"] == "Aanwezig en toegankelijk"
     assert csv_rows.loc["Leden.csv", "Status"] == "Niet geladen"
-    assert csv_rows.loc[HISTORICAL_FILENAME, "Verplicht"] == "Nee"
-    assert csv_rows.loc[HISTORICAL_FILENAME, "Beschikbaarheid"] == "Ontbreekt"
+    assert history_rows.loc[HISTORICAL_FILENAME, "Verplicht"] == "Nee"
+    assert history_rows.loc[HISTORICAL_FILENAME, "Beschikbaarheid"] == "Ontbreekt"
     assert set(api_rows.Status) == {"Niet opgehaald"}
     assert not (tmp_path / "dvk_v05.sqlite").exists()
 

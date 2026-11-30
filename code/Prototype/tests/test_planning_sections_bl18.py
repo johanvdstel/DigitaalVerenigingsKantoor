@@ -65,14 +65,14 @@ def test_unknown_occupancy_points_to_manual_sync_and_tracks_source(tmp_path):
 def test_catalog_controls_confirmation_and_cancel_do_not_fetch(operational_page):
     app, db, observed = operational_page
     app.button(key="nav-sources").click().run()
-    catalog = next(section for section in app.expander if section.label == "Dienstencatalogus")
+    catalog = next(section for section in app.expander if section.label == "Dienstencatalogus (roosterindeling)")
     assert catalog.button(key="reload-catalog").label == "Dienstencatalogus (roosterindeling) opnieuw laden"
-    assert any("vervalt de tijdelijke planning" in entry.value for entry in catalog.caption)
     before = len(observed)
     with db.unit_of_work() as uow:
         session = uow.planning_sessions.get()
     app.button(key="reload-catalog").click().run()
     assert app.button(key="confirm-reload-catalog")
+    assert any("vervallen definitief" in entry.value for entry in app.warning)
     app.button(key="cancel-reload-catalog").click().run()
     assert not app.exception and len(observed) == before
     with db.unit_of_work() as uow:

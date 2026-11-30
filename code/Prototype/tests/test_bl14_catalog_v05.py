@@ -132,6 +132,15 @@ def test_equal_intervals_different_codes_stay_separate(db):
         assert [n.confirmed_occupancy for n in needs]==[1,0,1]
 
 
+def activate_catalog(app, expected_session_id=None, *, confirmed=False, catalog=None):
+    from dvk.planning_configuration import read_configuration
+    revision = read_configuration("catalog")
+    if catalog is not None:
+        revision = replace(revision, catalog=catalog)
+    app.activate_configuration(revision, confirmed=confirmed, expected_session_id=expected_session_id,
+                               expected_revision=app.configuration("catalog"))
+
+
 def test_reload_is_explicit_preserves_durable_history_and_pins_configuration(db,catalog):
     original = catalog.bindings(PERIOD)[0].service
     assert sync(db,catalog,{'A':[row(original,people()[0])]})[0] is None
@@ -146,22 +155,22 @@ def test_reload_is_explicit_preserves_durable_history_and_pins_configuration(db,
     with db.unit_of_work() as u:
         app = PlanningSessionApplicationService(u,IDENTITY)
         assert app.catalog() == catalog
-        with pytest.raises(ValueError,match='Bevestig'): app.reload_catalog(PERIOD,catalog=catalog)
+        with pytest.raises(ValueError,match='Bevestig'): activate_catalog(app)
     assert snapshot(db)==before
     with db.unit_of_work() as u:
         app = PlanningSessionApplicationService(u,IDENTITY)
-        new = app.reload_catalog(PERIOD,confirmed=True,expected_session_id=old.session_id,catalog=catalog)
-        assert new.session_id != old.session_id and new.source_revision is None
+        activate_catalog(app, old.session_id, confirmed=True, catalog=catalog)
+        assert app.current() is None
     assert snapshot(db)==((),(),None)
     with db.unit_of_work() as u:
         assert PlanningSessionApplicationService(u,IDENTITY).catalog() == catalog
         assert u.no_shows.get('N').booking.assignment_id == booking.assignment_id
         assert u.no_show_revocations.for_no_show('N') is not None
         assert not NoShowApplicationService(u,IDENTITY).available_assignments()
-    # Repeating an unchanged reload must still create another session.
     with db.unit_of_work() as u:
-        newer = PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id=new.session_id,catalog=catalog)
-        assert newer.session_id != new.session_id
+        app = PlanningSessionApplicationService(u, IDENTITY)
+        activate_catalog(app, confirmed=True, catalog=catalog)
+        assert app.current() is None
 
 
 def test_invalid_reload_preserves_session_and_work(db,catalog):
@@ -172,8 +181,8 @@ def test_invalid_reload_preserves_session_and_work(db,catalog):
     (default_export_directory()/'shift_week_pattern.csv').unlink()
     with db.unit_of_work() as u:
         current = u.planning_sessions.get()
-        with pytest.raises(CatalogFileError):
-            PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id=current.session_id)
+        with pytest.raises(ValueError):
+            activate_catalog(PlanningSessionApplicationService(u, IDENTITY), current.session_id, confirmed=True)
         assert PlanningSessionApplicationService(u,IDENTITY).catalog() == catalog
         assert u.planning_sessions.get() == current
     assert snapshot(db)==before
@@ -230,13 +239,13 @@ def test_reload_write_failure_and_stale_session_do_not_clear_work(db,catalog,mon
     with db.unit_of_work() as u:
         old = u.planning_sessions.get()
         with pytest.raises(ValueError):
-            PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id='stale',catalog=catalog)
+            activate_catalog(PlanningSessionApplicationService(u, IDENTITY), 'stale', confirmed=True)
     assert snapshot(db)==before
     def fail(*args): raise RuntimeError('Synthetic write failure')
-    monkeypatch.setattr(SQLitePlanningSessionRepository,'save',fail)
+    monkeypatch.setattr(SQLitePlanningSessionRepository,'save_configuration',fail)
     with db.unit_of_work() as u:
         with pytest.raises(RuntimeError):
-            PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id=old.session_id,catalog=catalog)
+            activate_catalog(PlanningSessionApplicationService(u, IDENTITY), old.session_id, confirmed=True, catalog=catalog)
         u.commit()  # Even a caller that catches the error cannot partially publish.
     assert snapshot(db)==before
 
@@ -255,7 +264,10 @@ def test_session_catalog_stays_loaded_across_restart_and_file_change(db,catalog)
 def test_reload_requires_authorization(db,catalog):
     with db.unit_of_work() as u:
         app = PlanningSessionApplicationService(u,Identity('none','None',frozenset()))
-        with pytest.raises(PermissionError): app.reload_catalog(PERIOD,confirmed=True,catalog=catalog)
+        from dvk.planning_configuration import read_configuration
+        with pytest.raises(PermissionError):
+            app.activate_configuration(read_configuration("catalog"), confirmed=True,
+                                       expected_session_id=None, expected_revision=None)
 
 
 from test_candidate_context_ui_v05 import operational_page
@@ -268,7 +280,7 @@ def test_reload_ui_cancel_confirm_invalid_and_unknown_source(operational_page):
     assert not any(button.key == 'reload-catalog' for button in app.button)
     app.button(key='nav-sources').click().run()
     app.button(key='reload-catalog').click().run()
-    assert any('beëindigt' in w.value for w in app.warning)
+    assert any('vervallen definitief' in w.value for w in app.warning)
     app.button(key='cancel-reload-catalog').click().run()
     with db.unit_of_work() as u: assert u.planning_sessions.get()==old
     app.button(key='reload-catalog').click().run()
@@ -276,9 +288,9 @@ def test_reload_ui_cancel_confirm_invalid_and_unknown_source(operational_page):
     assert not app.exception
     with db.unit_of_work() as u:
         new = u.planning_sessions.get()
-        assert new.session_id != old.session_id
-        assert new.source_revision is None
-    assert any("bezetting" in w.value and "nog niet beschikbaar" in w.value for w in app.warning)
+        assert new is None
+        assert u.planning_sessions.configuration("catalog").catalog is not None
+    assert not any(button.key.startswith("sync-volunteers") for button in app.button if button.key)
     (default_export_directory()/'shift_definitions.csv').unlink()
     app.button(key='reload-catalog').click().run()
     assert app.error and not app.exception
@@ -290,7 +302,7 @@ def test_old_application_instance_cannot_publish_after_reload(db,catalog):
     with db.unit_of_work() as u:
         old = VolunteerPlanningApplicationService(u,IDENTITY,catalog)
         current = u.planning_sessions.get()
-        PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id=current.session_id,catalog=catalog)
+        activate_catalog(PlanningSessionApplicationService(u, IDENTITY), current.session_id, confirmed=True)
         seen=[]
         with pytest.raises(ValueError,match='gewijzigd'):
             old.synchronize(period=PERIOD,client=client({},seen),client_id='synthetic',persons=people(),imported_at=NOW)
@@ -303,7 +315,9 @@ def test_reload_then_refresh_and_failed_refresh_keep_correct_session(db,catalog)
     assert sync(db,catalog,{'A':[row(original,people()[0])]})[0] is None
     with db.unit_of_work() as u:
         current=u.planning_sessions.get()
-        new=PlanningSessionApplicationService(u,IDENTITY).reload_catalog(PERIOD,confirmed=True,expected_session_id=current.session_id,catalog=catalog)
+        app = PlanningSessionApplicationService(u, IDENTITY)
+        activate_catalog(app, current.session_id, confirmed=True, catalog=catalog)
+        new = app.start(PERIOD, catalog=app.catalog())
     assert sync(db,catalog,{'A':URLError('synthetic')})[0]
     with db.unit_of_work() as u:
         assert u.planning_sessions.get()==new
@@ -355,8 +369,8 @@ def test_legacy_session_requires_reload_without_deleting_work(operational_page):
     app.button(key='confirm-reload-catalog').click().run()
     assert not app.exception
     with db.unit_of_work() as u:
-        assert u.planning_sessions.get().catalog is not None
-        assert u.planning_sessions.get().session_id != current.session_id
+        assert u.planning_sessions.get() is None
+        assert u.planning_sessions.configuration("catalog").catalog is not None
 
 
 @pytest.mark.parametrize('day',[PERIOD.start,PERIOD.end])

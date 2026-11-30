@@ -67,7 +67,7 @@ def sources(monkeypatch):
     return folder, calls
 
 
-def test_current_week_and_one_ordered_load_cycle(sources, tmp_path):
+def test_next_week_and_one_ordered_load_cycle(sources, tmp_path):
     _, calls = sources
     app, database = open_page(tmp_path)
     app.button(key="nav-sources").click().run()
@@ -75,10 +75,10 @@ def test_current_week_and_one_ordered_load_cycle(sources, tmp_path):
     assert not calls
     assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     today = datetime.now(TZ).date()
-    monday = today - timedelta(days=today.weekday())
+    monday = today + timedelta(days=7 - today.weekday())
     expected = PlanningPeriod(monday, monday + timedelta(days=6))
     assert app.radio(key="planning-mode").value == "Week"
-    assert app.date_input(key="planning-from").value == today
+    assert app.date_input(key="planning-from").value == monday
     assert any(f"{expected.start:%d-%m-%Y} t/m {expected.end:%d-%m-%Y}" in item.value for item in app.markdown)
     app.button(key="activate-planning").click().run()
     assert not app.exception

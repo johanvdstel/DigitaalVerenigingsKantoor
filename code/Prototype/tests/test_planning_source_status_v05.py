@@ -111,11 +111,11 @@ def test_volunteer_failure_preserves_last_success_time_and_usability():
 def test_ui_shows_complete_table_and_refresh_preserves_planning(operational_page):
     app, _, observed = operational_page
     app.button(key="nav-sources").click().run()
-    csv_rows, api_rows = (table.value for table in app.dataframe)
-    assert csv_rows.Databron.tolist() + api_rows.Databron.tolist() == list(indexed())
+    csv_rows, api_rows, history_rows = (table.value for table in app.dataframe)
+    assert csv_rows.Databron.tolist() + history_rows.Databron.tolist() + api_rows.Databron.tolist() == list(indexed())
     assert api_rows.columns.tolist() == [
         'Databron', 'Type', TIME, 'Status', 'Bruikbaarheid', 'Toelichting']
-    historical_row = csv_rows.set_index('Databron').loc[HISTORICAL_FILENAME]
+    historical_row = history_rows.set_index('Databron').loc[HISTORICAL_FILENAME]
     assert historical_row['Type'] == 'CSV'
     assert historical_row['Verplicht'] == 'Nee'
     assert historical_row['Beschikbaarheid'] == 'Ontbreekt'

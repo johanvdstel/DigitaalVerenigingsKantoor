@@ -18,7 +18,7 @@ SOURCE = Path(__file__).parents[1] / "streamlit_app.py"
 
 def page(tmp_path, *, automatic=False):
     script = tmp_path / "streamlit_app.py"
-    script.write_text(SOURCE.read_text().replace("value=datetime.now(TZ).date()", "value=date(2026, 10, 19)"))
+    script.write_text(SOURCE.read_text().replace("value=_default_planning_date(datetime.now(TZ).date(), mode)", "value=date(2026, 10, 19)"))
     db = SQLiteDatabase(tmp_path / "dvk_v05.sqlite")
     if not automatic:
         # Earlier regressions start from a saved session without a volunteer source.

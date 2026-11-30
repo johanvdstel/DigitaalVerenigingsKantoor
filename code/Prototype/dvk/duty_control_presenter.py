@@ -1,7 +1,7 @@
 """Read-only application/presentation boundary for local duty controls."""
 import csv
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from io import StringIO
 
@@ -175,8 +175,28 @@ def validate_season(value: str) -> str:
     return value
 
 
+def validate_export_bytes(data, dataset, label):
+    try:
+        text = data.decode("utf-8-sig")
+        rows = SportlinkRealDataAdapter.read_rows_text(text, dataset, strict=True)
+        try:
+            delimiter = csv.Sniffer().sniff(text[:8192], delimiters=";,\t").delimiter
+        except csv.Error:
+            delimiter = ";"
+        # Validate CSV syntax without repairing or changing source values.
+        list(csv.reader(StringIO(text), delimiter=delimiter, strict=True))
+        if any(None in row or any(value is None for value in row.values()) for row in rows):
+            raise ValueError("Een bronregel heeft een ander aantal velden dan de kolomkoppen.")
+    except UnicodeError:
+        raise ValueError(f"{label}: CSV is niet leesbaar als UTF-8. Exporteer opnieuw als UTF-8.") from None
+    except (ValueError, csv.Error) as exc:
+        message = str(exc).replace("missing columns", "ontbrekende verplichte kolommen")
+        raise ValueError(f"{label}: {message}") from None
+    return text, rows
+
+
 def load_duty_dashboard(exports: dict[str, bytes], *, as_of: date, source_period: str,
-                        isolate_person_errors: bool = False):
+                        isolate_person_errors: bool = False, classification_csv=None):
     """Use the existing adapter with in-memory text streams; never persist uploads."""
     if not source_period.strip():
         raise ValueError("Vul de periode of het seizoen van Overzicht per periode in.")
@@ -185,22 +205,7 @@ def load_duty_dashboard(exports: dict[str, bytes], *, as_of: date, source_period
     for dataset, (label, argument) in EXPORTS.items():
         if exports.get(dataset) is None:
             raise ValueError(f"Selecteer het bestand {label}.")
-        try:
-            text = exports[dataset].decode("utf-8-sig")
-            rows = SportlinkRealDataAdapter.read_rows_text(text, dataset)
-            try:
-                delimiter = csv.Sniffer().sniff(text[:8192], delimiters=";,\t").delimiter
-            except csv.Error:
-                delimiter = ";"
-            # Validate CSV syntax without repairing or changing source values.
-            list(csv.reader(StringIO(text), delimiter=delimiter, strict=True))
-            if any(None in row or any(value is None for value in row.values()) for row in rows):
-                raise ValueError("Een bronregel heeft een ander aantal velden dan de kolomkoppen.")
-        except UnicodeError:
-            raise ValueError(f"{label}: CSV is niet leesbaar als UTF-8. Exporteer opnieuw als UTF-8.") from None
-        except (ValueError, csv.Error) as exc:
-            message = str(exc).replace("missing columns", "ontbrekende verplichte kolommen")
-            raise ValueError(f"{label}: {message}") from None
+        text, rows = validate_export_bytes(exports[dataset], dataset, label)
         streams[argument] = StringIO(text)
         if dataset == "leden":
             member_rows = rows
@@ -209,6 +214,7 @@ def load_duty_dashboard(exports: dict[str, bytes], *, as_of: date, source_period
                                                        isolate_person_errors=isolate_person_errors)
     except (ValueError, csv.Error, TypeError, AttributeError):
         raise ValueError("De CSV's bevatten een onleesbare regel of ongeldige bronwaarde. Controleer de exports, waaronder datums en kolomwaarden.") from None
+    source = replace(source, classification_csv=classification_csv)
     selection = select_population(member_rows, source, as_of)
     included = {r.person_id for r in selection if r.outcome == "Meegenomen"}
     # Derive with the complete source context; selection must not remove household evidence.

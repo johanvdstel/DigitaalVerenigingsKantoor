@@ -1,6 +1,9 @@
 """Local file locations only; no CSV transformation or automatic import."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from fcntl import flock, LOCK_EX, LOCK_NB, LOCK_SH
+
 import json
 import os
 from pathlib import Path
@@ -94,6 +97,9 @@ def read_export_text(dataset: str, explicit_path: str | Path | None = None) -> s
         if not path.is_file():
             path.stat()  # Preserve the distinction between missing and unreadable.
             raise OSError
+        if path.name in EXPORT_FILENAMES.values():
+            with export_access(path.parent):
+                return path.read_text(encoding="utf-8-sig")
         return path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
         raise ExportFileError(
@@ -105,3 +111,25 @@ def read_export_text(dataset: str, explicit_path: str | Path | None = None) -> s
             f"Bestand '{path.name}' is niet leesbaar op {path.absolute()}. "
             "Controleer de leesrechten en UTF-8-export en plaats de betreffende Sportlink-export daar."
         ) from None
+
+
+# Lock the directory itself so read-only imports need no lock file or write access.
+EXPORT_TRANSACTION = ".dvk-export-transaction"
+
+
+@contextmanager
+def export_access(directory: Path, *, writing=False):
+    try:
+        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+    except OSError as exc:
+        raise ExportFileError(f"Exportmap is niet toegankelijk: {directory}") from exc
+    try:
+        try:
+            flock(descriptor, (LOCK_EX if writing else LOCK_SH) | LOCK_NB)
+        except OSError as exc:
+            raise ExportFileError("Een andere DVK-handeling gebruikt deze exportmap. Probeer opnieuw.") from exc
+        if not writing and os.path.lexists(directory / EXPORT_TRANSACTION):
+            raise ExportFileError("Een exportvervanging is niet afgerond. Herstel de bestanden via Databronnen.")
+        yield
+    finally:
+        os.close(descriptor)

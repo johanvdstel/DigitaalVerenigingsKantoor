@@ -1,5 +1,7 @@
 """BL-04 navigation tests; only temporary databases and synthetic state."""
-from datetime import date
+from datetime import date, datetime, timedelta
+
+from dvk.planning_session import TZ
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
@@ -145,7 +147,8 @@ def test_function_settings_are_directly_under_main_screen_title(tmp_path):
     assert [x.type for x in children[:4]] == ['title', 'caption', 'subheader', 'radio']
     assert children[1].value.startswith('Actieve codeversie:')
     assert app.main.radio(key='planning-mode').value == 'Week'
-    assert app.main.date_input(key='planning-from').value == date.today()
+    today = datetime.now(TZ).date()
+    assert app.main.date_input(key='planning-from').value == today + timedelta(days=7 - today.weekday())
     app.main.radio(key='planning-mode').set_value('Periode').run()
     assert app.main.date_input(key='planning-until').value > app.main.date_input(key='planning-from').value
     assert not app.sidebar.radio and not app.sidebar.date_input

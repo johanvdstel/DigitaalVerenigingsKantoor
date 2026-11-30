@@ -1,11 +1,12 @@
 """Single typed session record in the existing PK-protected local record store."""
 import json
-from datetime import date, time
+from datetime import date, datetime, time
 from dataclasses import asdict
 
 from ..shift_catalog import ShiftCatalog, ShiftDefinition, StaffingRule, WeeklySlot
 
 from ..planning import PlanningPeriod
+from ..planning_configuration import ConfigurationRevision
 from ..planning_session import PlanningSession
 from .candidate_sources import decode_sources, encode_sources
 
@@ -16,6 +17,22 @@ CANDIDATE_SOURCES_KEY = 'active-planning-candidate-sources'
 class SQLitePlanningSessionRepository:
     def __init__(self, connection):
         self._connection = connection
+
+    def configuration(self, kind):
+        row = self._connection.execute(
+            "SELECT payload FROM dvk_records WHERE record_id=?", (f"planning-configuration-{kind}",)
+        ).fetchone()
+        if row is None:
+            return None
+        data = json.loads(row[0])
+        return ConfigurationRevision(**{**data, "catalog": _catalog(data["catalog"]),
+                                         "loaded_at": datetime.fromisoformat(data["loaded_at"])})
+
+    def save_configuration(self, revision):
+        self._connection.execute("INSERT OR REPLACE INTO dvk_records VALUES (?, ?)", (
+            f"planning-configuration-{revision.kind}",
+            json.dumps(asdict(revision), default=lambda value: value.isoformat()),
+        ))
 
     def get(self):
         row = self._connection.execute('SELECT payload FROM dvk_records WHERE record_id=?', (KEY,)).fetchone()

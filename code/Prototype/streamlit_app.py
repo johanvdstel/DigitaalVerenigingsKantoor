@@ -106,6 +106,10 @@ def _clear_period_widgets():
             del st.session_state[key]
 
 
+def _default_planning_date(today, mode):
+    return today + timedelta(days=7 - today.weekday()) if mode == "Week" else today
+
+
 def _planning_entry(database, identity, session):
     if session:
         with database.unit_of_work() as uow:
@@ -123,7 +127,7 @@ def _planning_entry(database, identity, session):
         st.session_state["planning-mode"] = "Periode"
     mode = st.radio("Selectie", ("Dag", "Week", "Periode"), index=1, key="planning-mode", horizontal=True)
     selected = st.date_input("Week waarin datum valt" if mode == "Week" else "Vanaf",
-                             value=datetime.now(TZ).date(), key="planning-from")
+                             value=_default_planning_date(datetime.now(TZ).date(), mode), key="planning-from")
     if mode == "Week":
         monday = selected - timedelta(days=selected.weekday())
         period = PlanningPeriod(monday, monday + timedelta(days=6))
@@ -533,8 +537,8 @@ def _render_dashboard_candidates(database, identity, context, known, service, ne
         st.error(str(exc))
         return None, None, ()
 
-    uncertain = sum(control.status == "niet betrouwbaar beoordeelbaar" for control in result.controls)
-    differs = any(control.status == "afwijking" for control in result.controls)
+    uncertain = sum(control.status == "niet betrouwbaar beoordeelbaar" for control in result.notice_controls)
+    differs = any(control.status == "afwijking" for control in result.notice_controls)
     if uncertain or differs:
         notices = []
         if uncertain:
@@ -616,10 +620,18 @@ def _render_dashboard_fixtures(matches, context, service, result, focus):
     if focus:
         assessment = next(item for item in result.assessments if item.person_id == focus.person_id)
         relevant = match_for_assessment(assessment, service, matches)
-    if context is None or context.error:
+    if context is None or context.error or context.program is None:
         st.info("Wedstrijdcontext onbekend. Bekijk de bronstatus.")
     elif not matches:
-        st.info("Sportlink heeft geen wedstrijden aangeleverd voor de gekozen periode.")
+        program = context.program
+        if program.skipped_team_matches:
+            st.info("Geen bruikbare wedstrijden in deze periode. Wedstrijden zijn overgeslagen wegens teamkoppeling.")
+        elif program.links and all(not link.operational for link in program.links):
+            st.info("Geen operationele wedstrijden ontvangen.")
+        elif not program.links and not program.program.records and not program.program.excluded_records:
+            st.info("Geen wedstrijden ontvangen van Sportlink.")
+        else:
+            st.info("Geen bruikbare wedstrijden in deze periode.")
     else:
         day_matches = tuple(match for match in matches if service and match.starts_at.date() == service.starts_at.date())
         if service:
@@ -659,7 +671,7 @@ def _render_dashboard_fixtures(matches, context, service, result, focus):
 
 def _render_fixture_rows(matches, relevant):
     if not matches:
-        st.caption("Geen wedstrijden op de dag van de geselecteerde dienst.")
+        st.caption("Geen bruikbare wedstrijden op de dag van de geselecteerde dienst.")
     for match in matches:
         label = (f"{_datum_met_dag(match.starts_at)} {match.starts_at:%H:%M} · "
                  f"{match.team_id} · {'Thuis' if match.home_away.lower() == 'home' else 'Uit'}")
@@ -785,11 +797,16 @@ def _render_candidate_refresh(database, identity, session):
     st.caption("Het historische urenbestand is optioneel. Controleer zelf of het bij het vorige seizoen hoort.")
     if st.button("Brongegevens vernieuwen", key="load-candidate-sources"):
         context = error = None
+        with database.unit_of_work(migrate_schema=False) as uow:
+            revision = PlanningSessionApplicationService(uow, identity).configuration("classifications")
+        classification = (current_context.source.classification_csv if current_context
+                          else revision.classification_csv if revision else None)
         try:
             with st.spinner("Lokale CSV-bronnen en wedstrijdprogramma laden…"):
                 context = CandidateContextApplicationService(identity).load(
                     period=period, source_period=source_period,
-                    client_id=_sportlink_client_id)
+                    client_id=_sportlink_client_id,
+                    **({"classification_csv": classification} if classification is not None else {}))
         except CandidateSourceError as exc:
             error = str(exc)
         sources = PlanningCandidateSources(context, error, st.session_state.get("initial-volunteer-error"))
@@ -802,43 +819,175 @@ def _render_candidate_refresh(database, identity, session):
         _set_candidate_sources(session.session_id, sources)
 
 
-def _render_catalog_reload(database, identity, active_session):
-    period = active_session.period
-    st.caption("Leest de roosterindeling opnieuw in. Na bevestiging begint een nieuwe planningssessie en vervalt de tijdelijke planning.")
-    if st.button("Dienstencatalogus (roosterindeling) opnieuw laden", key="reload-catalog"):
-        try:
-            pending_catalog = load_shift_catalog()
-            pending_catalog.bindings(period)
-            st.session_state["catalog-reload-request"] = (pending_catalog, period,
-                active_session.session_id if active_session else None)
-        except ValueError as exc:
-            st.error(str(exc))
-    pending_reload = st.session_state.get("catalog-reload-request")
-    if pending_reload and pending_reload[2] != active_session.session_id:
-        st.session_state.pop("catalog-reload-request")
-        st.warning("De planning is gewijzigd. Vraag catalogusherlaad opnieuw aan.")
-        return
-    if pending_reload:
-        st.warning("Dienstencatalogus (roosterindeling) opnieuw laden beëindigt de huidige planningssessie en verwijdert alle tijdelijke indelingen. "
-                   "Bevestig dat deze niet langer nodig zijn en noodzakelijke handmatige verwerking in Sportlink is afgehandeld. "
-                   "Sportlink-bezetting moet daarna opnieuw worden opgehaald.")
-        if st.button("Opnieuw laden bevestigen", key="confirm-reload-catalog"):
+def _render_configuration_reload(database, identity, session, directory, revisions):
+    from dvk.planning_configuration import (
+        CATALOG_FILES, CLASSIFICATIONS, provision_classifications, read_configuration,
+    )
+    st.markdown("### DVK-configuratiebestanden")
+    session_id = session.session_id if session else None
+    for kind, label, names in (
+        ("catalog", "Dienstencatalogus (roosterindeling)", CATALOG_FILES),
+        ("classifications", "Functieclassificaties", (CLASSIFICATIONS,)),
+    ):
+        key = "catalog" if kind == "catalog" else "classifications"
+        accepted = revisions.get(kind)
+        pending_key = f"{key}-reload-request"
+        with st.expander(label):
+            st.caption("Bestandslocatie · " + ", ".join(str(directory / name) for name in names))
+            st.caption(f"Laatst ingelezen · {accepted.loaded_at:%d-%m-%Y %H:%M}" if accepted else
+                       "Laatst ingelezen via configuratiebeheer · onbekend")
+            if kind == "classifications" and not (directory / CLASSIFICATIONS).is_file():
+                st.warning("Extern bestand ontbreekt." + (
+                    " De laatst geaccepteerde revisie blijft in gebruik." if accepted else
+                    " De bestaande pakketclassificaties blijven gelden tot bevestigde ingebruikname."))
+                if st.button("Initieel classificatiebestand beschikbaar stellen", key="provision-classifications"):
+                    try:
+                        provision_classifications(directory)
+                    except (ValueError, OSError) as exc:
+                        st.error(f"Het classificatiebestand kon niet worden aangemaakt. {exc}")
+                    else:
+                        st.rerun()
+            if st.button(f"{label} opnieuw laden", key=f"reload-{key}"):
+                st.session_state.pop(pending_key, None)
+                try:
+                    revision = read_configuration(kind, directory)
+                    if kind == "catalog" and session:
+                        revision.catalog.bindings(session.period)
+                except ValueError as exc:
+                    st.error(str(exc))
+                else:
+                    st.session_state[pending_key] = (session_id, accepted, revision)
+            if pending := st.session_state.get(pending_key):
+                if (pending[0] != session_id or pending[1] != accepted
+                        or pending[2].directory != str(directory.resolve())):
+                    st.session_state.pop(pending_key, None)
+                    st.warning("Planning, configuratie of map gewijzigd. Vraag opnieuw laden opnieuw aan.")
+                    continue
+                if session:
+                    st.warning("De huidige planning en alle tijdelijke indelingen vervallen definitief. "
+                               "Start daarna zelf een nieuwe planning wanneer u daar klaar voor bent.")
+                else:
+                    st.info("De gevalideerde configuratie wordt gebruikt bij een volgende planning.")
+                if st.button("Opnieuw laden bevestigen", key=f"confirm-reload-{key}"):
+                    try:
+                        latest = read_configuration(kind, directory)
+                        if latest.digest != pending[2].digest:
+                            raise ValueError("Het bestand is gewijzigd. Vraag opnieuw laden opnieuw aan.")
+                        if not database.path.exists():
+                            database.initialize()
+                        with database.unit_of_work(migrate_schema=False) as uow:
+                            PlanningSessionApplicationService(uow, identity).activate_configuration(
+                                latest, confirmed=True, expected_session_id=session_id, expected_revision=accepted,
+                            )
+                    except (ValueError, OSError, sqlite3.DatabaseError) as exc:
+                        st.error(str(exc))
+                    else:
+                        st.session_state.pop(pending_key, None)
+                        for state_key in ("planning-resumed", "planning-mode", "planning-from", "planning-until",
+                                          "planning-close-request", "duty-load-key"):
+                            st.session_state.pop(state_key, None)
+                        _clear_period_widgets()
+                        st.session_state["configuration-reload-result"] = f"{label} geactiveerd."
+                        st.rerun()
+                if st.button("Annuleren", key=f"cancel-reload-{key}"):
+                    st.session_state.pop(pending_key, None)
+                    st.rerun()
+
+
+def _render_export_processing(directory):
+    from dvk.export_set import (
+        destination_state, export_signal_counts, possible_assignments, publish_export_set, recover_export_set,
+    )
+    from dvk.sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION, export_access
+
+    with st.expander("Sportlink-exportbestanden verwerken"):
+        st.caption(f"Doelmap · {directory}")
+        if (directory / EXPORT_TRANSACTION).exists() or (directory / EXPORT_TRANSACTION).is_symlink():
+            st.error("Onvolledige exportvervanging. Bronimport blijft geblokkeerd tot herstel.")
+            if st.button("Exportset herstellen", key="recover-export-set"):
+                try:
+                    recover_export_set(directory)
+                except (ValueError, OSError) as exc:
+                    st.error(f"Herstel is niet voltooid. {exc}")
+                else:
+                    st.session_state["export-processing-result"] = "Exportmap hersteld. Broncontext ongewijzigd."
+                    st.rerun()
+            return
+        if message := st.session_state.pop("export-processing-result", None):
+            st.success(message)
+        selected = st.file_uploader(
+            "Selecteer de vijf reguliere Sportlink-exportbestanden",
+            type=["csv"], accept_multiple_files=True, key="export-set-upload",
+            on_change=_clear_export_preview,
+        )
+        if not selected:
+            return
+        if len(selected) != len(EXPORT_FILENAMES):
+            st.warning("Selecteer precies vijf bestanden. Een onvolledige of dubbele set wordt niet verwerkt.")
+            return
+        uploads = tuple((item.name, item.getvalue()) for item in selected)
+        choices, options = possible_assignments(uploads)
+        assignment = choices[0] if len(choices) == 1 else None
+        if len(choices) > 1:
+            assignment = st.selectbox("Kies de juiste brontoewijzing", choices, index=None,
+                                      format_func=lambda order: " · ".join(
+                                          f"{name} → {EXPORT_FILENAMES[kind]}"
+                                          for (name, _), kind in zip(uploads, order)),
+                                      on_change=_clear_export_preview)
+        st.dataframe([
+            {"Oorspronkelijk": name,
+             "Bron": assignment[index] if assignment else ", ".join(sorted(options[index])),
+             "Doelbestand": EXPORT_FILENAMES[assignment[index]] if assignment else "—",
+             "Validatie": "Structuur geldig" if assignment else
+                          "Toewijzing nodig" if options[index] else "Niet herkend of ongeldige structuur"}
+            for index, (name, _) in enumerate(uploads)
+        ], hide_index=True, height=235)
+        if not choices:
+            st.error("De selectie vormt geen geldige volledige set. Controleer ontbrekende, dubbele of ongeldige bronnen.")
+        if assignment is None:
+            return
+        preview_key = (str(directory.resolve()), assignment, tuple(sha256(data).hexdigest() for _, data in uploads))
+        pending = st.session_state.get("export-set-preview")
+        exports = {kind: data for kind, (_, data) in zip(assignment, uploads)}
+        if st.button("Vervanging voorbereiden", key="prepare-export-set"):
             try:
-                with database.unit_of_work() as uow:
-                    PlanningSessionApplicationService(uow, identity).reload_catalog(
-                        pending_reload[1], confirmed=True, expected_session_id=pending_reload[2], catalog=pending_reload[0])
-            except ValueError as exc:
+                with export_access(directory):
+                    before = destination_state(directory)
+                pending = (preview_key, before, export_signal_counts(exports))
+            except (ValueError, OSError) as exc:
                 st.error(str(exc))
-                return
-            st.session_state.pop("catalog-reload-request", None)
-            _clear_period_widgets()
+            else:
+                st.session_state["export-set-preview"] = pending
+        if not pending or pending[0] != preview_key:
+            return
+        if pending[2]:
+            notes = ", ".join(f"{EXPORT_FILENAMES[kind]} ({count})"
+                              for kind, count in pending[2].items())
+            st.warning(f"Inhoudelijke bronmeldingen: {notes}. De details blijven beschikbaar na het inlezen.")
+        st.warning("Bevestig het opslaan van de vijf bestanden en het vervangen van bestaande doelbestanden.")
+        if st.button("Exportset opslaan", key="confirm-export-set"):
+            try:
+                publish_export_set(directory, exports, confirmed=True, expected_state=pending[1])
+            except (ValueError, OSError) as exc:
+                st.error(f"Exportset niet verwerkt. {exc}")
+            else:
+                _clear_export_preview()
+                st.session_state["export-processing-result"] = (
+                    "Vijf exportbestanden opgeslagen. Gebruik Brongegevens vernieuwen om ze in te lezen."
+                )
+                st.rerun()
+        if st.button("Annuleren", key="cancel-export-set"):
+            _clear_export_preview()
             st.rerun()
-        if st.button("Annuleren", key="cancel-reload-catalog"):
-            st.session_state.pop("catalog-reload-request", None)
-            st.rerun()
-        return
+
+
+def _clear_export_preview():
+    st.session_state.pop("export-set-preview", None)
+
 
 def _render_sources():
+    from dvk.historical_backlog import HISTORICAL_FILENAME
+
     st.subheader("Databronnen")
     local = LocalCsvSourceApplicationService()
     try:
@@ -866,11 +1015,13 @@ def _render_sources():
     session = catalog = success = attempt = None
     matching = False
     temporary_rows = ()
+    revisions = {}
     if database.path.is_file():
         try:
             with database.unit_of_work(migrate_schema=False) as uow:
                 sessions = PlanningSessionApplicationService(uow, identity)
                 session = sessions.current()
+                revisions = {kind: sessions.configuration(kind) for kind in ("catalog", "classifications")}
                 if session:
                     _restore_candidate_sources(sessions, session.session_id)
                     success, attempt, matching = VolunteerPlanningApplicationService(
@@ -890,8 +1041,6 @@ def _render_sources():
     if session:
         period = session.period
         st.caption(f"Actieve planningsperiode: {period.start:%d-%m-%Y} t/m {period.end:%d-%m-%Y}")
-        with st.expander("Dienstencatalogus"):
-            _render_catalog_reload(database, identity, session)
         _render_candidate_refresh(database, identity, session)
         if catalog is not None:
             _render_volunteer_sync(database, identity, catalog, period, session,
@@ -910,13 +1059,25 @@ def _render_sources():
                                 volunteer_success=success, volunteer_attempt=attempt,
                                 volunteer_matching=matching, availability=availability,
                                 volunteer_error=volunteer_error)
-    st.markdown("### Lokale CSV-bronnen")
+    st.markdown("### Sportlink-exportbestanden")
     st.caption("Beschikbaarheid hoort bij de ingestelde map. Inleesstatus toont het laatst bekende resultaat voor de actieve planning.")
     if context and context.source_directory and context.source_directory != directory:
         st.info(f"De getoonde inleesstatus komt uit de eerder gebruikte map: {context.source_directory}.")
-    st.dataframe([row for row in rows if row["Type"] == "CSV"], hide_index=True, height=250)
-    st.markdown("### API-bronnen")
+    csv_rows = [row for row in rows if row["Type"] == "CSV"]
+    st.dataframe([row for row in csv_rows if row["Databron"] != HISTORICAL_FILENAME],
+                 hide_index=True, height=225)
+    if directory is not None:
+        _render_export_processing(directory)
+    st.markdown("### Sportlink-API’s")
     st.dataframe([row for row in rows if row["Type"] == "API"], hide_index=True, height=115)
+    st.markdown("### Historische urenbron")
+    st.dataframe([row for row in csv_rows if row["Databron"] == HISTORICAL_FILENAME],
+                 hide_index=True, height=80)
+    if message := st.session_state.pop("configuration-reload-result", None):
+        st.success(message)
+    if directory is not None:
+        _render_configuration_reload(database, identity, session, directory, revisions)
+
 
 
 def _render_no_show_management():
@@ -1247,8 +1408,20 @@ def _render_duty_control():
             st.session_state.pop("local-duty-control", None)
             st.session_state.pop("duty-load-error", None)
             try:
+                database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
+                revision = None
+                if database.path.is_file():
+                    try:
+                        with database.unit_of_work(migrate_schema=False) as uow:
+                            revision = PlanningSessionApplicationService(
+                                uow, _planner_identity(),
+                            ).configuration("classifications")
+                    except (sqlite3.DatabaseError, SchemaValidationError):
+                        st.warning("Geaccepteerde classificaties niet toegankelijk. De controle gebruikt de pakketclassificaties.")
                 st.session_state["local-duty-control"] = LocalCsvSourceApplicationService().duty_control(
-                    as_of=control_as_of, source_period=validated_period)
+                    as_of=control_as_of, source_period=validated_period,
+                    **({"classification_csv": revision.classification_csv} if revision else {}),
+                )
             except ValueError as exc:
                 st.session_state["duty-load-error"] = str(exc)
         if st.session_state.get("duty-load-error"):
