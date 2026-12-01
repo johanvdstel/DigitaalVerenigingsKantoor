@@ -1,7 +1,7 @@
 from sportlink_fixtures import source_revision
 import ast
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from dvk.application_services import AssignmentContext
@@ -29,7 +29,7 @@ def _presentation_namespace():
     ) or (
         isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "DAGEN" for t in node.targets)
     )]
-    namespace = {"datetime": datetime}
+    namespace = {"date": date, "datetime": datetime}
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(SOURCE), "exec"), namespace)
     return namespace
 
