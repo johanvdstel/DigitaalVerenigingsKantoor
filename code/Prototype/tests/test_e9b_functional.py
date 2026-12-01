@@ -158,7 +158,8 @@ def test_export_publication_cancellation_failure_and_restart(sources, monkeypatc
     choices, _ = possible_assignments(uploads)
     assert choices == (tuple(files),)
     assert not possible_assignments(uploads[:-1])[0]
-    assert not possible_assignments(uploads[:-1] + uploads[:1])[0]
+    with pytest.raises(ExportFileError, match="identieke inhoud"):
+        possible_assignments(uploads[:-1] + uploads[:1])
 
     stale = destination_state(folder)
     # A missing original target must be removed again after an interrupted publication.

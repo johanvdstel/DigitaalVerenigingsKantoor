@@ -953,7 +953,12 @@ def _render_export_processing(directory):
             st.warning("Selecteer precies vijf bestanden. Een onvolledige of dubbele set wordt niet verwerkt.")
             return
         uploads = tuple((item.name, item.getvalue()) for item in selected)
-        choices, options = possible_assignments(uploads)
+        try:
+            choices, options = possible_assignments(uploads)
+        except ExportFileError as exc:
+            _clear_export_preview()
+            st.error(str(exc))
+            return
         assignment = choices[0] if len(choices) == 1 else None
         if len(choices) > 1:
             assignment = st.selectbox("Kies de juiste brontoewijzing", choices, index=None,

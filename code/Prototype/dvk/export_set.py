@@ -14,8 +14,26 @@ from .real_data_import import SportlinkRealDataAdapter
 from .sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION, ExportFileError, export_access
 
 
+def _reject_duplicate_content(named_exports):
+    names_by_content = {}
+    for name, data in named_exports:
+        names_by_content.setdefault(data, []).append(name)
+    duplicates = [
+        ", ".join(repr(name) for name in names)
+        for names in names_by_content.values() if len(names) > 1
+    ]
+    if duplicates:
+        raise ExportFileError(
+            "De exportset bevat bestanden met identieke inhoud: "
+            + " en ".join(f"({group})" for group in duplicates)
+            + ". Selecteer één afzonderlijk exportbestand per bron."
+        )
+
+
 def possible_assignments(uploads):
     """Return all structurally valid one-to-one assignments and per-file options."""
+    uploads = tuple(uploads)
+    _reject_duplicate_content(uploads)
     options = []
     for name, data in uploads:
         matches = set()
@@ -132,6 +150,7 @@ def recover_export_set(folder):
 def publish_export_set(folder: Path, exports, *, confirmed, expected_state):
     if not confirmed or set(exports) != set(EXPORT_FILENAMES):
         raise ExportFileError("Bevestig de volledige set van vijf exportbestanden.")
+    _reject_duplicate_content((name, exports[dataset]) for dataset, name in EXPORT_FILENAMES.items())
     for dataset, name in EXPORT_FILENAMES.items():
         validate_export_bytes(exports[dataset], dataset, name)
     with export_access(folder, writing=True):
