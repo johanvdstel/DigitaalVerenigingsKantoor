@@ -30,8 +30,8 @@ def test_source_warning_stays_visible_while_detail_is_collapsed(operational_page
     ctx = replace(context(data), period=app.session_state["candidate-context"].period)
     monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *args, **kwargs: ctx)
     refresh_candidate_sources(app)
-    details = next(item for item in app.expander if item.label == "Bronstatus bekijken")
-    assert not app.exception and not details.proto.expanded
+    details = next(item for item in app.get("popover") if item.proto.popover.label == "Bronstatus bekijken")
+    assert not app.exception and not getattr(details.proto.popover, "open", False)
     diagnostic = next(node.value for node in details.dataframe if "Relatiecode" in node.value.columns)
     assert diagnostic.Relatiecode.tolist() == ["M2"]
     assert sum("de overige kandidaten worden normaal beoordeeld" in item.value.lower() for item in app.info) >= 2

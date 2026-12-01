@@ -10,7 +10,7 @@ def test_launcher_uses_compilable_isolated_script(monkeypatch, tmp_path):
         assert target.parent != Path(probe.__file__).parents[1]
         text=target.read_text()
         compile(text,str(target),"exec")
-        assert "synthetic_exports(12, True)" in text
+        assert "synthetic_exports(12, True, False)" in text
         assert "patch('dvk.local_csv_sources.read_export_text'" in text
         assert "fetch_rows" in text and "browser-runs.jsonl" in text
         assert command[command.index("--server.address")+1] == "127.0.0.1"

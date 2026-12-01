@@ -51,3 +51,10 @@ def period_capacity(rows, known):
         known and any(row.source_occupancy + row.temporary_occupancy > row.maximum_staff for row in rows),
         graphical,
     )
+
+
+
+def sorted_roster(rows):
+    return sorted(rows, key=lambda row: (
+        row.starts_at.date(), row.service_type.casefold(), row.starts_at, row.service_id,
+    ))

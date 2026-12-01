@@ -27,7 +27,7 @@ from dvk.planning_diagnostics import trace_planning
 from dvk.planning import PlanningPeriod
 from dvk.planning_session import PlanningCandidateSources, PlanningSessionApplicationService
 from dvk.proposals import match_for_assessment
-from dvk.planner_presenter import period_capacity
+from dvk.planner_presenter import period_capacity, sorted_roster
 from dvk.security import Identity, Permission
 from dvk.vrijwilligers_client import SportlinkVrijwilligersClient, VrijwilligersFetchError
 from dvk.vrijwilligers_adapter import SportlinkVrijwilligersAdapter, same_task_group, overlaps_service_date
@@ -45,8 +45,9 @@ MATCH_LABELS = {"no_match_context": "Geen wedstrijd", "no_match_that_day": "Geen
 RULE_LABELS = {"previous_season_backlog_before_december": "Openstaande uren uit vorig seizoen meegewogen", "home_match_overlap": "Thuiswedstrijd sluit aan op dienst", "home_match_same_day": "Thuiswedstrijd op dezelfde dag", "away_match_emergency": "Uitwedstrijd meegewogen als noodoptie"}
 
 
-def _datum_met_dag(moment: datetime) -> str:
-    return f"{DAGEN[moment.weekday()]} {moment:%d-%m}"
+def _datum_met_dag(moment: date, *, full_date=False) -> str:
+    weekday = DAGEN[moment.weekday()]
+    return f"{weekday.capitalize()} {moment:%d-%m-%Y}" if full_date else f"{weekday} {moment:%d-%m}"
 
 
 def _sportlink_booking_names(service, bindings, bookings):
@@ -186,8 +187,11 @@ def _period_label(period):
 
 
 def _source_label(context, known):
-    if context and context.error is None:
-        return "Broncontext beschikbaar" if known else "Kandidaatcontext beschikbaar · Sportlink-bezetting onbekend"
+    if context and context.error is None and context.program is not None:
+        partial = (context.program.skipped_team_matches or
+                   any(signal.severity in {"ERROR", "WARNING"} for signal in context.source.signals))
+        status = "Kandidaatcontext deels bruikbaar" if partial else "Kandidaatcontext beschikbaar"
+        return status if known else f"{status} · Sportlink-bezetting onbekend"
     return "Sportlink-bezetting beschikbaar · Kandidaatcontext onbekend" if known else "Broncontext en bezetting onbekend"
 
 
@@ -228,10 +232,9 @@ def _render_planning():
     source_summary = st.container(key="planner-source-summary")
     metrics = st.container(key="planner-capacity")
     reviewing = st.session_state.get("planning-review") == active_session.session_id
-    if not reviewing:
-        stylesheet = files("dvk").joinpath("planner_dashboard.css").read_text(encoding="utf-8")
-        st.html(f"<style>{stylesheet}</style>")
-    work_area = st.container(key=None if reviewing else "planner-workspace")
+    stylesheet = files("dvk").joinpath("planner_dashboard.css").read_text(encoding="utf-8")
+    st.html(f"<style>{stylesheet}</style>")
+    work_area = st.container(key="planner-review-workspace" if reviewing else "planner-workspace")
 
     candidate_context = st.session_state.get("candidate-context")
     with database.unit_of_work() as uow:
@@ -261,7 +264,14 @@ def _render_planning():
             if st.button("Terug naar dashboard", key="close-planning-review"):
                 st.session_state.pop("planning-review", None)
                 st.rerun()
-            st.dataframe([_roster_row(row, known) for row in overview.services], hide_index=True, height=280)
+            st.dataframe(
+                [_roster_row(row, known, unknown=None) for row in sorted_roster(overview.services)],
+                column_config={name: st.column_config.NumberColumn(format="%d")
+                               for name in ("Max.", "SL", "DVK", "Vrij")},
+                hide_index=True, height=280,
+            )
+            if not known:
+                st.caption("Lege waarden bij SL en Vrij betekenen onbekend.")
             st.markdown("#### Tijdelijke werkvoorraad")
             _render_temporary(database, identity, temporary_rows, "review")
             if message := st.session_state.pop("undo-planning-result", None):
@@ -285,7 +295,7 @@ def _render_planning():
         with st.container(key="planner-roster-list"):
             selected_id = _render_roster(overview.services, known)
         service = next((item for item in services if item.service_id == selected_id), None)
-        with st.container(key="planner-duty-details"):
+        with st.container(key=f"planner-duty-details-{selected_id}"):
             if service:
                 st.markdown(f"**Geselecteerde dienst · {service.service_type}** · {_datum_met_dag(service.starts_at)}")
                 st.caption(f"{service.starts_at:%H:%M}–{service.ends_at:%H:%M} · {service.location}")
@@ -316,30 +326,39 @@ def _render_dashboard_sources(container, candidate_context, known, period, succe
     status, details = container.columns((2, 1), gap="small")
     with status:
         source_label = _source_label(candidate_context, known)
+        messages = [source_label]
+        blocked = bool(load_error or (candidate_context and candidate_context.error))
+        failed = bool(attempt and attempt["status"] == "Mislukt")
+        skipped = (candidate_context.program.skipped_team_matches
+                   if candidate_context and candidate_context.program else 0)
+        member_issues = candidate_context and candidate_context.error is None and any(
+            signal.severity in {"ERROR", "WARNING"} for signal in candidate_context.source.signals
+        )
+        if not known:
+            messages.append("De Sportlink-bezetting is onbekend. Raadpleeg Databronnen.")
+        if blocked:
+            messages.append("Kandidaatbronnen geblokkeerd")
+        if failed:
+            messages.append("Laatste verversing mislukt")
+        if skipped:
+            messages.append(f"{skipped} gemiste teamkoppelingen in Programma")
         if candidate_context and (candidate_context.historical_backlog is None
                                   or not candidate_context.historical_backlog.available):
-            source_label += " · Historische urenbron niet beschikbaar. Bekijk de brondetails."
-        st.caption(source_label)
-        if not known:
-            st.warning("De Sportlink-bezetting is onbekend voor deze periode. "
-                       "Ga naar Databronnen om feitelijke inroosteringen handmatig op te halen.")
-        if load_error or (candidate_context and candidate_context.error):
-            st.error(load_error or candidate_context.error)
-        if attempt and attempt["status"] == "Mislukt":
-            st.warning("De laatste verversing is mislukt. Bekijk de brondetails.")
-        if candidate_context and candidate_context.program and candidate_context.program.skipped_team_matches:
-            st.warning(skipped_team_matches_note(candidate_context.program.skipped_team_matches))
-        if candidate_context and candidate_context.error is None and any(
-                signal.severity in {"ERROR", "WARNING"} for signal in candidate_context.source.signals):
-            st.info("Bij enkele personen zijn bronafwijkingen gemeld. De overige kandidaten worden normaal beoordeeld.")
+            messages.append("Historische urenbron niet beschikbaar")
+        if member_issues:
+            messages.append("Bij enkele personen zijn bronafwijkingen gemeld. De overige kandidaten worden normaal beoordeeld.")
+        render = st.error if blocked else st.warning if not known or failed or skipped else st.info if member_issues else st.caption
+        render(" · ".join(messages))
     with details:
-        with st.expander("Bronstatus bekijken"):
+        with st.popover("Bronstatus bekijken"), st.container(key="planner-source-details"):
             st.dataframe(planning_source_rows(
                 context=candidate_context, load_error=load_error,
                 volunteer_success=success, volunteer_attempt=attempt, volunteer_matching=known,
                 volunteer_error=st.session_state.get("initial-volunteer-error"),
             ), hide_index=True, height=280)
             st.button("Naar Databronnen", key="planner-sources", on_click=_navigate, args=("sources",))
+            if load_error:
+                st.error(load_error)
             _render_candidate_diagnostics(candidate_context)
             _render_booking_diagnostics(known, period, success, attempt, source_bookings)
 
@@ -435,39 +454,47 @@ def _render_capacity(rows, known):
     )
     for column, (label, value) in zip(st.columns(5), metrics):
         column.metric(label, value if value is not None else "Onbekend")
-    if capacity.overbooked:
-        st.warning("Eén of meer diensten zijn overbezet. De aantallen hierboven tonen de werkelijke bezetting en de vrije capaciteit per dienst.")
-    elif capacity.sportlink is None:
+    if capacity.sportlink is None:
         st.caption("Geen bezettingsverdeling beschikbaar zolang Sportlink-bezetting onbekend is.")
-    elif capacity.percentages is None:
-        st.caption("Geen bezettingsverdeling bij nul capaciteit.")
+        return
+    percentages = capacity.graphical_percentages
+    labels = ("Sportlink", "Tijdelijk DVK", "Vrij")
+    segment_types = ("sportlink", "temporary", "free")
+    if percentages is None:
+        legend = "Geen bezettingsverdeling bij nul capaciteit."
+        bar = ""
     else:
-        labels = ("Sportlink", "Tijdelijk DVK", "Vrij")
-        colors = ("#078137", "#0964e9", "#a65c00")
-        counts = (capacity.sportlink, capacity.temporary, capacity.free)
         segments = "".join(
-            f'<span style="flex:{count};background:{color};min-height:0.6rem"></span>'
-            for count, color in zip(counts, colors) if count
+            f'<span class="planner-fill-{kind}" style="flex:{count}"></span>'
+            for kind, count in zip(segment_types, capacity.graphical) if count
         )
+        bar = f'<div class="planner-occupancy-bar" aria-hidden="true">{segments}</div>'
         legend = " · ".join(f"{label} {count} ({percent}%)"
-                            for label, count, percent in zip(labels, counts, capacity.percentages))
-        st.html(f'<div class="planner-occupancy">'
-                f'<div style="display:flex;overflow:hidden;border-radius:.35rem" aria-hidden="true">{segments}</div>'
-                f'<div style="font-size:.82rem;line-height:1.3;margin-top:.2rem">{legend}</div></div>')
+                            for label, count, percent in zip(labels, capacity.graphical, percentages))
+    information = ""
+    if capacity.overbooked:
+        detail = ("Bij één of meer diensten is sprake van overbezetting. De balk toont uitsluitend de "
+                  "bezetting binnen de maximale capaciteit. De kengetallen tonen de werkelijke aantallen.")
+        information = ('<details class="planner-overbooking"><summary aria-label="Toelichting overbezetting">'
+                       f'ⓘ</summary><span class="planner-overbooking-text">{detail}</span></details>')
+    st.html(f'<div class="planner-occupancy">{bar}'
+            f'<div class="planner-occupancy-legend">{legend}{information}</div></div>')
 
 
-def _roster_row(row, known):
+def _roster_row(row, known, *, unknown="—"):
     return {"Datum": _datum_met_dag(row.starts_at),
             "Tijd": f"{row.starts_at:%H:%M}–{row.ends_at:%H:%M}", "Dienst": row.service_type,
-            "Max.": row.maximum_staff, "SL": row.source_occupancy if known else "—",
-            "DVK": row.temporary_occupancy, "Vrij": row.remaining_capacity if known else "—"}
+            "Max.": row.maximum_staff, "SL": row.source_occupancy if known else unknown,
+            "DVK": row.temporary_occupancy, "Vrij": row.remaining_capacity if known else unknown}
 
 
 def _render_roster(rows, known):
-    only_free = st.checkbox("Alleen diensten met vrije capaciteit", key="planner-free-only", disabled=not known)
-    st.caption("Max. = maximum · SL = Sportlink · DVK = tijdelijk", help="Een streep betekent onbekend.")
+    only_free = st.checkbox(
+        "Alleen diensten met vrije capaciteit", key="planner-free-only", disabled=not known,
+        help="Max. = maximum · SL = Sportlink · DVK = tijdelijk. Een streep betekent onbekend.",
+    )
     selected = st.session_state.get("selected_service_id")
-    visible = [row for row in rows if not (only_free and known) or row.remaining_capacity > 0]
+    visible = [row for row in sorted_roster(rows) if not (only_free and known) or row.remaining_capacity > 0]
     if not visible:
         st.info("Geen diensten met vrije capaciteit." if only_free and known else "Geen diensten in de gekozen periode.")
     if selected and all(row.service_id != selected for row in visible):
@@ -476,7 +503,7 @@ def _render_roster(rows, known):
         for heading in ("Tijd", "Dienst", "Max.", "SL", "DVK", "Vrij"):
             st.markdown(f"**{heading}**")
     for day, group in groupby(visible, key=lambda row: row.starts_at.date()):
-        st.markdown(f"**{day:%d-%m-%Y}**")
+        st.markdown(f"**{_datum_met_dag(day, full_date=True)}**")
         for row in group:
             fields = _roster_row(row, known)
             with st.container(key=f"planner-roster-row-{row.service_id}"):
