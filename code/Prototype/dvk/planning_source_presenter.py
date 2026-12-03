@@ -69,7 +69,7 @@ def planning_source_rows(*, context=None, load_error=None, volunteer_success=Non
             'Wedstrijdcontext onbekend', context.error if context else 'Nog geen ophaalresultaat beschikbaar.')
     else:
         count = len(program.program.matches)
-        skipped = program.skipped_team_matches
+        skipped = context.skipped_team_matches
         note = f'Gekoppelde operationele wedstrijden: {count}.'
         if skipped:
             note += ' ' + skipped_team_matches_note(skipped)

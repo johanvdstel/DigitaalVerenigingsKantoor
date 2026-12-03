@@ -1,4 +1,5 @@
 """One planner, one active period; catalog supply and Sportlink facts stay separate."""
+from collections import defaultdict
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -9,8 +10,8 @@ from .planning_session import active_source
 from .security import Authorizer, Permission
 from .staffing import calculate_staffing_need
 from .vrijwilligers_client import VrijwilligersFetchError
-from .vrijwilligers_adapter import same_task_group, overlaps_service_date, ServiceBinding
-from .shift_catalog import concrete_service, service_key
+from .vrijwilligers_adapter import same_task_group, overlaps_service_date
+from .shift_catalog import service_key
 
 TZ = ZoneInfo("Europe/Amsterdam")
 
@@ -35,6 +36,60 @@ def request_window(period, today: date) -> VolunteerWindow:
     return VolunteerWindow(max(60, (period.end - earliest).days + 1), offset)
 
 
+@dataclass(frozen=True)
+class RosterDiscrepancy:
+    reason: str
+    bookings: tuple
+    affected: tuple
+
+
+@dataclass(frozen=True)
+class ReconciledRoster:
+    bookings_by_service: dict
+    discrepancies: tuple[RosterDiscrepancy, ...]
+    affected_ids: frozenset[str]
+
+    @property
+    def exact_count(self):
+        return sum(map(len, self.bookings_by_service.values()))
+
+    @property
+    def discrepancy_count(self):
+        return sum(len(issue.bookings) for issue in self.discrepancies)
+
+
+def reconcile_roster(bindings, bookings):
+    by_key = {service_key(b.task_code, b.service.starts_at, b.service.ends_at): b for b in bindings}
+    exact = defaultdict(list)
+    unmatched = defaultdict(list)
+    for booking in bookings:
+        key = service_key(booking.task_code, booking.starts_at, booking.ends_at)
+        if binding := by_key.get(key):
+            exact[binding.service.service_id].append(booking)
+        else:
+            unmatched[key].append(booking)
+    discrepancies = []
+    affected_ids = set()
+    for key, group in unmatched.items():
+        code, start, end = key
+        same_interval = tuple(b for k, b in by_key.items() if k[1:] == (start, end))
+        related = tuple(b for b in bindings if same_task_group(code, b.task_code)
+                        and overlaps_service_date(group[0].starts_at, group[0].ends_at, b.service))
+        affected = related or same_interval
+        if not affected:
+            reason = "Geen overeenkomstige catalogusdienst"
+        elif len(affected) > 1:
+            reason = "Meerdere mogelijk getroffen catalogusdiensten"
+        elif affected[0] in same_interval:
+            reason = "Afwijkende Sportlink-taakcode"
+        else:
+            reason = "Afwijkend diensttijdvak"
+        affected_ids.update(b.service.service_id for b in affected)
+        discrepancies.append(RosterDiscrepancy(reason, tuple(group), affected))
+    return ReconciledRoster({key: tuple(value) for key, value in exact.items()},
+                            tuple(discrepancies), frozenset(affected_ids))
+
+
 class VolunteerPlanningApplicationService:
     def __init__(self, uow, identity, catalog):
         session = uow.planning_sessions.get()
@@ -51,42 +106,39 @@ class VolunteerPlanningApplicationService:
         return success, failure, matching
 
     def service_bindings(self, period):
-        bindings = list(self.catalog.bindings(period))
-        known = {service_key(b.task_code, b.service.starts_at, b.service.ends_at) for b in bindings}
-        definitions = {d.task_code: d for d in self.catalog.definitions}
-        for booking in self.bookings(period):
-            key = service_key(booking.task_code, booking.starts_at, booking.ends_at)
-            if key not in known:
-                bindings.append(ServiceBinding(booking.task_code, concrete_service(
-                    definitions[booking.task_code], booking.starts_at, booking.ends_at, booking.location)))
-                known.add(key)
-        return tuple(bindings)
+        return self.catalog.bindings(period)
+
+    def roster(self, period):
+        return reconcile_roster(self.service_bindings(period), self.bookings(period))
 
     def service_names(self, period):
-        bookings = self.bookings(period)
-        return {b.service.service_id: ", ".join(x.volunteer_name for x in bookings
-                if same_task_group(x.task_code, b.task_code) and
-                overlaps_service_date(x.starts_at, x.ends_at, b.service)) or "geen namen"
+        roster = self.roster(period)
+        return {b.service.service_id: ", ".join(x.volunteer_name for x in
+                roster.bookings_by_service.get(b.service.service_id, ())) or "geen namen"
                 for b in self.service_bindings(period)}
 
-    def planning_data(self, period):
+    def planning_data(self, period, *, roster=None):
         success, _, matching = self.source(period)
         bindings = self.service_bindings(period)
-        bookings = self.uow.sportlink_bookings.all() if matching else ()
+        if roster is None:
+            roster = reconcile_roster(bindings, self.bookings(period))
         definitions = {d.task_code: d for d in self.catalog.definitions}
-        needs = tuple(calculate_staffing_need(
-            service=b.service, definition=definitions[b.task_code],
-            # Derived view only: one person per slot, even with multiple source
-            # bookings/codes. Stored source IDs, task codes and intervals stay intact.
-            bookings=tuple(replace(x, service_id=b.service.service_id) for x in
-                           {(('person', x.person_id) if x.person_id else ('booking', x.assignment_id)): x
-                            for x in bookings if same_task_group(x.task_code, b.task_code)
-                            and overlaps_service_date(x.starts_at, x.ends_at, b.service)}.values()),
-            condition="vrijdag" if b.service.starts_at.weekday() == 4 else None) for b in bindings)
+        needs = []
+        for binding in bindings:
+            service = binding.service
+            bookings = roster.bookings_by_service.get(service.service_id, ())
+            unique = {(('person', b.person_id) if b.person_id else ('booking', b.assignment_id)): b
+                      for b in bookings}
+            need = calculate_staffing_need(
+                service=service, definition=definitions[binding.task_code],
+                bookings=tuple(replace(b, service_id=service.service_id) for b in unique.values()),
+                condition="vrijdag" if service.starts_at.weekday() == 4 else None,
+            )
+            needs.append(replace(need, source_known=service.service_id not in roster.affected_ids))
         statuses = (PlanningSourceStatus("Sportlink Vrijwilligers", None if success is None else
                     datetime.fromisoformat(success["fetched_at"]), "Opgehaald" if matching else
                     "Geen gevalideerde bron voor de gekozen periode"),)
-        return tuple(b.service for b in bindings), needs, (), statuses
+        return tuple(b.service for b in bindings), tuple(needs), (), statuses
 
     def bookings(self, period):
         """Validated current-period source facts for the authorized local planner."""

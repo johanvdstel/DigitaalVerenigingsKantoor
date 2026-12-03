@@ -56,6 +56,8 @@ def planning_staffing(service: DutyService, source: StaffingNeed, active: tuple[
 
 
 def validate_planning_selection(person_ids: tuple[str, ...], service: DutyService, source: StaffingNeed, active: tuple[TemporaryPlanning, ...]) -> None:
+    if not source.source_known:
+        raise ValueError("Indelen is geblokkeerd zolang de Sportlink-bezetting door een roosterafwijking onbekend is.")
     if len(set(person_ids)) != len(person_ids):
         raise ValueError("a person can only be selected once for the same service")
     for person_id in person_ids:

@@ -30,7 +30,7 @@ from dvk.proposals import match_for_assessment
 from dvk.planner_presenter import period_capacity, sorted_roster
 from dvk.security import Identity, Permission
 from dvk.vrijwilligers_client import SportlinkVrijwilligersClient, VrijwilligersFetchError
-from dvk.vrijwilligers_adapter import SportlinkVrijwilligersAdapter, same_task_group, overlaps_service_date
+from dvk.vrijwilligers_adapter import SportlinkVrijwilligersAdapter
 from dvk.sportlink_config import SportlinkConfigError, load_sportlink_client_id
 from dvk.sportlink_exports import (
     ExportFileError, default_export_directory, export_location_hint, save_export_directory,
@@ -48,17 +48,6 @@ RULE_LABELS = {"previous_season_backlog_before_december": "Openstaande uren uit 
 def _datum_met_dag(moment: date, *, full_date=False) -> str:
     weekday = DAGEN[moment.weekday()]
     return f"{weekday.capitalize()} {moment:%d-%m-%Y}" if full_date else f"{weekday} {moment:%d-%m}"
-
-
-def _sportlink_booking_names(service, bindings, bookings):
-    """Present original source names using the existing catalog overlap helpers.
-
-    Source registrations remain separate, including repeated Afgeschermd names.
-    This presentation does not change person deduplication or staffing totals.
-    """
-    code = next(binding.task_code for binding in bindings if binding.service.service_id == service.service_id)
-    return tuple(b.volunteer_name for b in bookings
-                 if same_task_group(b.task_code, code) and overlaps_service_date(b.starts_at, b.ends_at, service))
 
 
 def _assignment_label(context, *, source_name=False) -> str:
@@ -188,7 +177,7 @@ def _period_label(period):
 
 def _source_label(context, known):
     if context and context.error is None and context.program is not None:
-        partial = (context.program.skipped_team_matches or
+        partial = (context.skipped_team_matches or
                    any(signal.severity in {"ERROR", "WARNING"} for signal in context.source.signals))
         status = "Kandidaatcontext deels bruikbaar" if partial else "Kandidaatcontext beschikbaar"
         return status if known else f"{status} · Sportlink-bezetting onbekend"
@@ -241,8 +230,8 @@ def _render_planning():
         source_app = VolunteerPlanningApplicationService(uow, identity, catalog)
         success, attempt, known = source_app.source(period)
         source_bookings = source_app.bookings(period)
-        bindings = source_app.service_bindings(period)
-        services, needs, matches, statuses = source_app.planning_data(period)
+        roster = source_app.roster(period)
+        services, needs, matches, statuses = source_app.planning_data(period, roster=roster)
         if candidate_context and candidate_context.error is None:
             matches = candidate_context.program.matches
         planning_app = PlanningApplicationService(identity, uow=uow)
@@ -254,9 +243,9 @@ def _render_planning():
         )
     load_error = st.session_state.get("candidate-load-error")
     _render_dashboard_sources(source_summary, candidate_context, known, period, success, attempt,
-                              source_bookings, load_error)
+                              source_bookings, load_error, roster)
     with metrics:
-        _render_capacity(overview.services, known)
+        _render_capacity(overview.services, known, roster=roster, temporary_total=len(temporary_rows))
     if reviewing:
         with work_area:
             st.subheader("Planning beoordelen")
@@ -270,9 +259,11 @@ def _render_planning():
                                for name in ("Max.", "SL", "DVK", "Vrij")},
                 hide_index=True, height=280,
             )
-            if not known:
+            if not known or roster.affected_ids:
                 st.caption("Lege waarden bij SL en Vrij betekenen onbekend.")
             st.markdown("#### Tijdelijke werkvoorraad")
+            if any(row.service not in services for row in temporary_rows):
+                st.warning("Eerder ingedeelde diensten buiten de catalogus blijven in de werkvoorraad zichtbaar en kunnen individueel worden ingetrokken.")
             _render_temporary(database, identity, temporary_rows, "review")
             if message := st.session_state.pop("undo-planning-result", None):
                 st.success(message)
@@ -288,8 +279,8 @@ def _render_planning():
         st.session_state["planner-revision"] = state_key
 
     with work_area:
-        roster, candidates, fixtures = st.columns((36, 35, 29), gap="small")
-    roster_pane = roster.container(key="planner-roster-pane")
+        roster_column, candidates, fixtures = st.columns((36, 35, 29), gap="small")
+    roster_pane = roster_column.container(key="planner-roster-pane")
     with roster_pane:
         st.markdown("### Rooster Ledendiensten")
         with st.container(key="planner-roster-list"):
@@ -300,11 +291,13 @@ def _render_planning():
                 st.markdown(f"**Geselecteerde dienst · {service.service_type}** · {_datum_met_dag(service.starts_at)}")
                 st.caption(f"{service.starts_at:%H:%M}–{service.ends_at:%H:%M} · {service.location}")
                 st.markdown("**Ingeroosterd in Sportlink**")
-                if known:
-                    for name in _sportlink_booking_names(service, bindings, source_bookings) or ("Geen boekingen",):
-                        st.write(name)
-                else:
+                exact = roster.bookings_by_service.get(service.service_id, ())
+                if not known or service.service_id in roster.affected_ids:
                     st.write("Onbekend")
+                    _render_roster_discrepancies(roster, service_id=service.service_id)
+                if known and (exact or service.service_id not in roster.affected_ids):
+                    for name in tuple(b.volunteer_name for b in exact) or ("Geen boekingen",):
+                        st.write(name)
                 st.markdown("**Tijdelijke DVK-indelingen**")
                 _render_temporary(database, identity,
                                   tuple(row for row in temporary_rows if row.service == service), "duty")
@@ -322,20 +315,24 @@ def _render_planning():
     _render_dashboard_actions(database, identity, active_session, service, need, selected)
 
 
-def _render_dashboard_sources(container, candidate_context, known, period, success, attempt, source_bookings, load_error):
+def _render_dashboard_sources(container, candidate_context, known, period, success, attempt, source_bookings, load_error, roster):
     status, details = container.columns((2, 1), gap="small")
     with status:
         source_label = _source_label(candidate_context, known)
+        if roster.discrepancies:
+            source_label = source_label.replace("Sportlink-bezetting beschikbaar", "Sportlink-bezetting onvolledig")
         messages = [source_label]
         blocked = bool(load_error or (candidate_context and candidate_context.error))
         failed = bool(attempt and attempt["status"] == "Mislukt")
-        skipped = (candidate_context.program.skipped_team_matches
+        skipped = (candidate_context.skipped_team_matches
                    if candidate_context and candidate_context.program else 0)
         member_issues = candidate_context and candidate_context.error is None and any(
             signal.severity in {"ERROR", "WARNING"} for signal in candidate_context.source.signals
         )
         if not known:
             messages.append("De Sportlink-bezetting is onbekend. Raadpleeg Databronnen.")
+        if roster.discrepancies:
+            messages.append(f"{roster.discrepancy_count} afwijkende Sportlink-boekingen. Bekijk de brondetails.")
         if blocked:
             messages.append("Kandidaatbronnen geblokkeerd")
         if failed:
@@ -347,7 +344,7 @@ def _render_dashboard_sources(container, candidate_context, known, period, succe
             messages.append("Historische urenbron niet beschikbaar")
         if member_issues:
             messages.append("Bij enkele personen zijn bronafwijkingen gemeld. De overige kandidaten worden normaal beoordeeld.")
-        render = st.error if blocked else st.warning if not known or failed or skipped else st.info if member_issues else st.caption
+        render = st.error if blocked else st.warning if not known or failed or skipped or roster.discrepancies else st.info if member_issues else st.caption
         render(" · ".join(messages))
     with details:
         with st.popover("Bronstatus bekijken"), st.container(key="planner-source-details"):
@@ -361,6 +358,27 @@ def _render_dashboard_sources(container, candidate_context, known, period, succe
                 st.error(load_error)
             _render_candidate_diagnostics(candidate_context)
             _render_booking_diagnostics(known, period, success, attempt, source_bookings)
+            _render_roster_discrepancies(roster)
+
+
+def _render_roster_discrepancies(roster, *, service_id=None):
+    if roster is None:
+        return
+    issues = [issue for issue in roster.discrepancies
+              if service_id is None or any(b.service.service_id == service_id for b in issue.affected)]
+    if not issues:
+        return
+    with st.expander("Afwijkende Sportlink-boekingen"):
+        st.caption("Corrigeer het rooster in Sportlink of de dienstencatalogus via Databronnen.")
+        st.dataframe([
+            {"Afwijking": issue.reason,
+             "Broninterval": f"{booking.starts_at.astimezone(TZ):%d-%m-%Y %H:%M}–{booking.ends_at.astimezone(TZ):%d-%m-%Y %H:%M}",
+             "Taakcode": booking.task_code, "Ingeroosterd": booking.volunteer_name,
+             "Catalogusdienst": ", ".join(
+                 f"{b.service.service_type} ({b.task_code}) {b.service.starts_at:%H:%M}–{b.service.ends_at:%H:%M}"
+                 for b in issue.affected) or "Geen"}
+            for issue in issues for booking in issue.bookings
+        ], hide_index=True, height=240)
 
 
 def _render_candidate_diagnostics(candidate_context):
@@ -389,8 +407,8 @@ def _render_candidate_diagnostics(candidate_context):
             st.warning("Programma API tijdelijk instabiel; een herhaalpoging is geslaagd. De wedstrijdcontext is beschikbaar.")
         else:
             st.caption("Programma API: technisch geslaagd, ook als Sportlink geen wedstrijden aanlevert.")
-        if candidate_context.program and candidate_context.program.skipped_team_matches:
-            st.warning(skipped_team_matches_note(candidate_context.program.skipped_team_matches))
+        if candidate_context.program and candidate_context.skipped_team_matches:
+            st.warning(skipped_team_matches_note(candidate_context.skipped_team_matches))
         if candidate_context.signal_counts:
             if candidate_context.error is None and any(signal.severity in {"ERROR", "WARNING"} for signal in candidate_context.source.signals):
                 st.info("Kandidaatbronnen geladen. Bij enkele personen zijn bronafwijkingen gemeld. Personen met onvoldoende betrouwbare gegevens worden niet voorgesteld; de overige kandidaten worden normaal beoordeeld. U hoeft deze administratieve bijzonderheden niet eerst in Sportlink te corrigeren.")
@@ -445,15 +463,22 @@ def _render_booking_diagnostics(source_matches, period, success, attempt, source
             for row in attempt["tasks"]))
 
 
-def _render_capacity(rows, known):
-    capacity = period_capacity(rows, known)
+def _render_capacity(rows, known, *, roster=None, temporary_total=None):
+    incomplete = bool(roster and roster.discrepancies)
+    capacity = period_capacity(rows, known and not incomplete)
     metrics = (
         ("Diensten", capacity.services), ("Totale capaciteit", capacity.maximum),
-        ("Ingeroosterd in Sportlink", capacity.sportlink),
-        ("Tijdelijk ingedeeld in DVK", capacity.temporary), ("Vrije capaciteit", capacity.free),
+        ("Ingeroosterd in Sportlink", "Onvolledig" if incomplete else capacity.sportlink),
+        ("Tijdelijk ingedeeld in DVK", capacity.temporary if temporary_total is None else temporary_total), ("Vrije capaciteit", capacity.free),
     )
     for column, (label, value) in zip(st.columns(5), metrics):
         column.metric(label, value if value is not None else "Onbekend")
+    if incomplete:
+        st.caption(f"Geen bezettingsbalk bij roosterafwijkingen. {roster.exact_count} boekingen exact gekoppeld, "
+                   f"{roster.discrepancy_count} afwijkend.")
+        if any(row.source_known and row.confirmed_occupancy > row.maximum_staff for row in rows):
+            st.caption("Er zijn ook correct gekoppelde diensten met overbezetting.")
+        return
     if capacity.sportlink is None:
         st.caption("Geen bezettingsverdeling beschikbaar zolang Sportlink-bezetting onbekend is.")
         return
@@ -482,6 +507,7 @@ def _render_capacity(rows, known):
 
 
 def _roster_row(row, known, *, unknown="—"):
+    known = known and row.source_known
     return {"Datum": _datum_met_dag(row.starts_at),
             "Tijd": f"{row.starts_at:%H:%M}–{row.ends_at:%H:%M}", "Dienst": row.service_type,
             "Max.": row.maximum_staff, "SL": row.source_occupancy if known else unknown,
@@ -494,7 +520,7 @@ def _render_roster(rows, known):
         help="Max. = maximum · SL = Sportlink · DVK = tijdelijk. Een streep betekent onbekend.",
     )
     selected = st.session_state.get("selected_service_id")
-    visible = [row for row in sorted_roster(rows) if not (only_free and known) or row.remaining_capacity > 0]
+    visible = [row for row in sorted_roster(rows) if not (only_free and known) or not row.source_known or row.remaining_capacity > 0]
     if not visible:
         st.info("Geen diensten met vrije capaciteit." if only_free and known else "Geen diensten in de gekozen periode.")
     if selected and all(row.service_id != selected for row in visible):
@@ -508,8 +534,10 @@ def _render_roster(rows, known):
             fields = _roster_row(row, known)
             with st.container(key=f"planner-roster-row-{row.service_id}"):
                 st.markdown(fields["Tijd"])
-                st.button(fields["Dienst"], key=f"planner-duty-{row.service_id}",
-                          help=f"{fields['Datum']} · {fields['Tijd']} · {fields['Dienst']}",
+                st.button(fields["Dienst"] if row.source_known else f"⚠ {fields['Dienst']}",
+                          key=f"planner-duty-{row.service_id}",
+                          help=(f"{fields['Datum']} · {fields['Tijd']} · {fields['Dienst']}" if row.source_known
+                                else "Roosterafwijking. Sportlink-bezetting onbekend. Selecteer voor details."),
                           type="primary" if selected == row.service_id else "secondary",
                           on_click=_select_dashboard_service, args=(row.service_id,))
                 for field in ("Max.", "SL", "DVK", "Vrij"):
@@ -545,6 +573,9 @@ def _render_temporary(database, identity, rows, view):
 
 def _render_dashboard_candidates(database, identity, context, known, service, need):
     st.markdown("### Kandidaten")
+    if need is not None and not need.source_known:
+        st.info("Kandidaatvoorstellen en indelen zijn geblokkeerd door een roosterafwijking.")
+        return None, None, ()
     if not known or context is None or context.error:
         st.info("Kandidaten zijn beschikbaar na een geslaagde bronimport en gevalideerde Sportlink-bezetting voor deze periode.")
         return None, None, ()
@@ -651,7 +682,7 @@ def _render_dashboard_fixtures(matches, context, service, result, focus):
         st.info("Wedstrijdcontext onbekend. Bekijk de bronstatus.")
     elif not matches:
         program = context.program
-        if program.skipped_team_matches:
+        if context.skipped_team_matches:
             st.info("Geen bruikbare wedstrijden in deze periode. Wedstrijden zijn overgeslagen wegens teamkoppeling.")
         elif program.links and all(not link.operational for link in program.links):
             st.info("Geen operationele wedstrijden ontvangen.")
@@ -1046,6 +1077,7 @@ def _render_sources():
     database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
     session = catalog = success = attempt = None
     matching = False
+    roster = None
     temporary_rows = ()
     revisions = {}
     if database.path.is_file():
@@ -1056,8 +1088,10 @@ def _render_sources():
                 revisions = {kind: sessions.configuration(kind) for kind in ("catalog", "classifications")}
                 if session:
                     _restore_candidate_sources(sessions, session.session_id)
-                    success, attempt, matching = VolunteerPlanningApplicationService(
-                        uow, identity, session.catalog).source(session.period)
+                    source_app = VolunteerPlanningApplicationService(uow, identity, session.catalog)
+                    success, attempt, matching = source_app.source(session.period)
+                    if matching:
+                        roster = source_app.roster(session.period)
                     try:
                         catalog = sessions.catalog()
                     except ValueError as exc:
@@ -1102,6 +1136,7 @@ def _render_sources():
         _render_export_processing(directory)
     st.markdown("### Sportlink-API’s")
     st.dataframe([row for row in rows if row["Type"] == "API"], hide_index=True, height=115)
+    _render_roster_discrepancies(roster)
     st.markdown("### Historische urenbron")
     st.dataframe([row for row in csv_rows if row["Databron"] == HISTORICAL_FILENAME],
                  hide_index=True, height=80)

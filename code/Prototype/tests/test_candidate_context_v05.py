@@ -229,7 +229,7 @@ def test_duplicate_hours_do_not_choose_a_record():
     assert any(s.code == 'AMBIGUOUS_DUTY_POSITION' for s in result.controls[0].signals)
 
 
-@pytest.mark.parametrize('bad_row', [row(wedstrijddatum='invalid'), row(wedstrijdcode='')])
+@pytest.mark.parametrize('bad_row', [row(wedstrijddatum='invalid'), row(wedstrijdcode='', wedstrijddatum='2026-10-24T16:00:00+0200')])
 def test_invalid_linked_match_data_still_blocks_partial_program_context(bad_row):
     ctx = context(rows=[row(wedstrijddatum='2026-10-24T16:00:00+0200'), bad_row])
     assert ctx.error
@@ -460,7 +460,8 @@ def test_tuesday_friendly_and_unknown_team_are_omitted_with_diagnostics(include_
     status = next(r for r in planning_source_rows(context=ctx) if r['Databron'] == 'Sportlink Programma')
     assert status['Status'] == 'Technisch geslaagd'
     assert status['Bruikbaarheid'] == 'Beschikbaar met waarschuwingen'
-    assert '2 wedstrijden zijn niet meegenomen' in status['Toelichting']
+    assert '1 wedstrijd is niet meegenomen' in status['Toelichting']
+    assert diagnostic.description.startswith('Buiten de actuele roosterperiode.')
     assert f'Gekoppelde operationele wedstrijden: {len(linked)}.' in status['Toelichting']
     assert 'geen operationele wedstrijden aangeleverd' not in status['Toelichting']
 

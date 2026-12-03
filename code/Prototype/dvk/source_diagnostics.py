@@ -14,7 +14,7 @@ class SourceDiagnostic:
     values: tuple[tuple[str, str], ...]
 
 
-def source_diagnostics(source, program=None):
+def source_diagnostics(source, program=None, *, outside_period=None):
     names = {person.person_id: person.name for person in source.persons}
     result = []
     for signal in source.signals:
@@ -40,5 +40,8 @@ def source_diagnostics(source, program=None):
                 ("Competitie", link.competition), ("Competitiesoort", link.competition_type),
                 ("Wedstrijdstatus", link.source_status or ""),
                 ("Wedstrijddatum", link.source_match_datetime or "")))
-            result.append(SourceDiagnostic(signal.code, "Programma API", signal.message, "", "", None, values))
+            description = signal.message
+            if outside_period and outside_period(signal):
+                description = f"Buiten de actuele roosterperiode. {description}"
+            result.append(SourceDiagnostic(signal.code, "Programma API", description, "", "", None, values))
     return tuple(result)

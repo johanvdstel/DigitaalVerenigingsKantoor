@@ -262,7 +262,7 @@ def test_o1_notices_use_duty_population_but_keep_source_rows():
 @pytest.mark.parametrize("raw, expected", [
     ([], "Geen wedstrijden ontvangen van Sportlink."),
     ([row(status="Afgelast")], "Geen operationele wedstrijden ontvangen."),
-    ([row("CKC O99-9")], "Geen bruikbare wedstrijden in deze periode. Wedstrijden zijn overgeslagen wegens teamkoppeling."),
+    ([row("CKC O99-9", wedstrijddatum="2026-10-24T11:00:00+02:00")], "Geen bruikbare wedstrijden in deze periode. Wedstrijden zijn overgeslagen wegens teamkoppeling."),
     ([row()], "Geen bruikbare wedstrijden in deze periode."),
     (None, "Wedstrijdcontext onbekend. Bekijk de bronstatus."),
 ])

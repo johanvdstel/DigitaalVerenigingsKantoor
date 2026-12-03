@@ -129,9 +129,9 @@ def ui(tmp_path):
 
 
 def seed_ui(db):
-    from dvk.demo_data_v05 import demo_planning_data
-    services, needs, _, _ = demo_planning_data(P1.start)
-    approve(db, service=services[0], need=needs[0])
+    from test_volunteer_planning_integration_v05 import seed_work
+    session = current(db)
+    seed_work(db, session.catalog.bindings(session.period)[0].service)
 
 
 def test_reruns_navigation_refresh_and_new_browser_resume_preserve_entire_work(tmp_path):

@@ -81,7 +81,10 @@ def test_distinct_shielded_bookings_same_service_and_reorder_are_preserved(db, c
     assert sync(db, catalog, payloads)[0] is None
     before = snapshot(db)
     with db.unit_of_work() as u:
-        assert VolunteerPlanningApplicationService(u, IDENTITY, catalog).planning_data(PERIOD)[1][0].confirmed_occupancy == 3
+        app = VolunteerPlanningApplicationService(u, IDENTITY, catalog)
+        need = app.planning_data(PERIOD)[1][0]
+        assert need.confirmed_occupancy == 2 and not need.source_known
+        assert app.roster(PERIOD).discrepancy_count == 1
         assert u.sportlink_bookings.refresh_state()["identity"]["shielded"] == 2
     assert sync(db, catalog, {"A": list(reversed(payloads["A"]))})[0] is None
     after = snapshot(db)
@@ -168,9 +171,8 @@ def test_unlinked_overlap_on_combined_bar_slots(db):
     assert sync(db, catalog, {"741": [value]})[0] is None
     with db.unit_of_work() as u:
         services, needs, _, _ = VolunteerPlanningApplicationService(u, IDENTITY, catalog).planning_data(PERIOD)
-        occupied = [(s, n) for s, n in zip(services, needs) if n.confirmed_occupancy]
-        assert len(occupied) == 3  # BL-14: two catalog slots plus the actual long source interval.
-        assert all(n.confirmed_occupancy == 1 for _, n in occupied)
+        assert not any(n.confirmed_occupancy for n in needs)
+        assert sum(not n.source_known for n in needs) == 2
         assert len(u.sportlink_bookings.all()) == 1
 
 

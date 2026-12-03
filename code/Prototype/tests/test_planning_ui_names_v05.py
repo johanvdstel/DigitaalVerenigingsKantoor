@@ -1,16 +1,13 @@
 """UI-only PR #38: source names and relocated source controls. Synthetic data only."""
-import ast
 from collections import Counter
 from datetime import timedelta
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from dvk.persistence import SQLiteDatabase
 from dvk.shift_catalog import load_shift_catalog
-from dvk.vrijwilligers_adapter import same_task_group, overlaps_service_date
 from test_volunteer_planning_integration_v05 import IDENTITY, PERIOD, people, row, sync, seed_work, snapshot, client
 
 SOURCE = Path(__file__).parents[1] / "streamlit_app.py"
@@ -30,15 +27,6 @@ def page(tmp_path, *, automatic=False):
     app.button(key="activate-planning" if automatic else "resume-planning").click().run()
     assert not app.exception
     return app, db
-
-
-def helpers():
-    tree = ast.parse(SOURCE.read_text())
-    module = ast.Module(body=[n for n in tree.body if isinstance(n, ast.FunctionDef)
-                             and n.name == "_sportlink_booking_names"], type_ignores=[])
-    ns = dict(same_task_group=same_task_group, overlaps_service_date=overlaps_service_date)
-    exec(compile(module, str(SOURCE), "exec"), ns)
-    return ns
 
 
 @pytest.mark.parametrize("count", [0, 1, 2, 4])
@@ -77,20 +65,14 @@ def test_shielded_and_unlinked_original_names_keep_separate_overlapping_rows(tmp
     assert sync(db, catalog, {"741": [raw, second, unknown]}, persons=())[0] is None
     app.session_state["selected_service_id"] = slot.service_id
     app.run()
-    shown = Counter(item.value for item in app.markdown)
-    assert shown["Afgeschermd"] == 2 and shown["Onbekende synthetische naam"] == 1
+    assert any(item.value == "Onbekend" for item in app.markdown)
+    detail = next(node.value for node in app.dataframe if "Broninterval" in node.value.columns)
+    assert Counter(detail.Ingeroosterd) == {"Afgeschermd": 2, "Onbekende synthetische naam": 1}
     app.button(key="planner-review").click().run()
     roster = next(node.value for node in app.dataframe if "Max." in node.value.columns)
     bar = roster[(roster["Tijd"] == f"{slot.starts_at:%H:%M}–{slot.ends_at:%H:%M}")
                  & (roster["Dienst"] == slot.service_type)]
-    assert [3, 0] in bar[["SL", "DVK"]].values.tolist()
-    ns = helpers()
-    source = SimpleNamespace(volunteer_name="Bronnaam", task_code="761", starts_at=slot.starts_at, ends_at=slot.ends_at)
-    assert ns["_sportlink_booking_names"](slot, catalog.bindings(PERIOD), (source,)) == ("Bronnaam",)
-    assert ns["_sportlink_booking_names"](slot, catalog.bindings(PERIOD), (
-        SimpleNamespace(**(vars(source) | {"task_code": "442"})),
-        SimpleNamespace(**(vars(source) | {"starts_at": slot.ends_at, "ends_at": slot.ends_at + timedelta(hours=1)})),
-    )) == ()
+    assert bar["SL"].isna().sum() == bar["Vrij"].isna().sum() == 1
 
 
 def test_unknown_source_and_changed_period_never_claim_no_names(tmp_path):

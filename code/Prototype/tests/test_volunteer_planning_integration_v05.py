@@ -198,11 +198,12 @@ def test_invalid_identity_or_service_never_publishes(db,catalog,mode):
     if mode == "interval":
         assert error and snapshot(db) == before
     else:
-        # BL-14 AC-08: a valid adjacent source interval is an additional service.
+        # An adjacent source interval remains available in the diagnosis.
         assert error is None
         with db.unit_of_work() as uow:
             services = VolunteerPlanningApplicationService(uow,IDENTITY,catalog).planning_data(PERIOD)[0]
-            assert len(services) == 3
+            assert len(services) == 2
+            assert VolunteerPlanningApplicationService(uow,IDENTITY,catalog).roster(PERIOD).discrepancy_count == 1
         assert snapshot(db)[1] == ()
 
 
@@ -306,11 +307,10 @@ def test_wednesday_booking_spans_both_catalog_codes_without_splitting_source(db,
         assert original.provenance.source_value == str(source_row)
         assert original.service.starts_at == original.starts_at and original.service.ends_at == original.ends_at
         services,needs,_,_ = VolunteerPlanningApplicationService(uow,IDENTITY,catalog).planning_data(PERIOD)
-        assert len(services) == 30  # BL-14: actual long interval remains independently visible.
-        services, needs = catalog_projection(catalog, services, needs)
-        occupied = [(s.starts_at.hour,s.ends_at.hour) for s,n in zip(services,needs) if n.confirmed_occupancy]
-        assert occupied == [(19,20),(20,22)]
         assert len(services) == 29
+        assert not any(n.confirmed_occupancy for n in needs)
+        assert [(s.starts_at.hour,s.ends_at.hour) for s,n in zip(services,needs)
+                if not n.source_known] == [(19,20),(20,22)]
         # Reading the derived occupancy does not mutate/split the source.
         assert uow.sportlink_bookings.all() == source
         app = NoShowApplicationService(uow,IDENTITY)
@@ -329,14 +329,14 @@ def test_saturday_parallel_bar_and_commissiekamer_never_mix(db,source_code):
     assert sync(db,catalog,{source_code:[row(slot,people()[0])]})[0] is None
     with db.unit_of_work() as uow:
         services,needs,_,_ = VolunteerPlanningApplicationService(uow,IDENTITY,catalog).planning_data(PERIOD)
-    extra = len(services) - 29
-    assert extra == (source_code in {"701", "761"})
-    services, needs = catalog_projection(catalog, services, needs)
-    expected = "Commissiekamer" if source_code=="442" else "Bar weekend"
-    assert [s.service_type for s,n in zip(services,needs) if n.confirmed_occupancy] == [expected]
+    assert len(services) == 29
+    expected = {"442": ["Commissiekamer"], "741": ["Bar weekend"]}.get(source_code, [])
+    assert [s.service_type for s,n in zip(services,needs) if n.confirmed_occupancy] == expected
+    assert [s.service_type for s,n in zip(services,needs) if not n.source_known] == (
+        ["Bar weekend"] if source_code in {"701", "761"} else [])
 
 
-def test_one_person_counts_once_despite_multiple_original_bookings_and_codes(db):
+def test_separate_unmatched_bookings_stay_in_source(db):
     catalog = load_shift_catalog()
     slot = next(b.service for b in catalog.bindings(PERIOD)
                 if b.service.starts_at.weekday()==2 and b.service.starts_at.hour==19)
@@ -349,14 +349,13 @@ def test_one_person_counts_once_despite_multiple_original_bookings_and_codes(db)
     with db.unit_of_work() as uow:
         assert len(uow.sportlink_bookings.all()) == 5
         services,needs,_,_ = VolunteerPlanningApplicationService(uow,IDENTITY,catalog).planning_data(PERIOD)
-        assert len(services) == 33  # Three long barcode contexts and one partial interval.
-        services, needs = catalog_projection(catalog, services, needs)
-        assert [n.confirmed_occupancy for n in needs if n.confirmed_occupancy] == [2,2]
-        assert sum(r["bookings"] for r in uow.sportlink_bookings.refresh_state()["tasks"]) == 5
         assert len(services) == 29
+        assert not any(n.confirmed_occupancy for n in needs)
+        assert sum(not n.source_known for n in needs) == 2
+        assert sum(r["bookings"] for r in uow.sportlink_bookings.refresh_state()["tasks"]) == 5
 
 
-@pytest.mark.parametrize("start,end,expected", [(18,20,[1,1]),(18,19,[1,0]),(19,20,[0,1]),(20,21,[0,0])])
+@pytest.mark.parametrize("start,end,expected", [(18,20,[0,0]),(18,19,[1,0]),(19,20,[0,1]),(20,21,[0,0])])
 def test_adjacent_slots_and_boundary_contact_in_published_source(db,start,end,expected):
     catalog = ShiftCatalog((ShiftDefinition("701","Synthetic bar",1,1,2),),
                            (WeeklySlot(0,time(18),time(19),"701"),WeeklySlot(0,time(19),time(20),"701")))
@@ -366,8 +365,8 @@ def test_adjacent_slots_and_boundary_contact_in_published_source(db,start,end,ex
     assert error is None
     with db.unit_of_work() as uow:
         services,needs,_,_ = VolunteerPlanningApplicationService(uow,IDENTITY,catalog).planning_data(PERIOD)
-    assert len(services) == (3 if (start,end) in {(18,20),(20,21)} else 2)
-    services,needs = catalog_projection(catalog,services,needs)
+    assert len(services) == 2
+    assert [n.source_known for n in needs] == [((start,end)!=(18,20))] * 2
     assert [n.confirmed_occupancy for n in needs] == expected
 
 
@@ -395,7 +394,7 @@ def test_empty_prefix_person_links_in_real_planning_route(db,catalog):
 
 @pytest.mark.parametrize("source_code", ["701", "741", "761", "442"])
 @pytest.mark.parametrize("catalog_code", ["701", "741", "761", "442"])
-def test_confirmed_task_groups_through_refresh_and_planning(db, source_code, catalog_code):
+def test_exact_task_code_through_refresh_and_planning(db, source_code, catalog_code):
     grouped = ShiftCatalog(tuple(ShiftDefinition(code, "Synthetic", 1, 1, 2)
                                 for code in ("701", "741", "761", "442")),
                            (WeeklySlot(2, time(19), time(20), catalog_code),) + tuple(
@@ -403,18 +402,17 @@ def test_confirmed_task_groups_through_refresh_and_planning(db, source_code, cat
                                for code in ("701","741","761","442") if code != catalog_code))
     service = grouped.bindings(PERIOD)[0].service
     error, _ = sync(db, grouped, {source_code: [row(service, people()[0])]})
-    same_group = (source_code == "442") == (catalog_code == "442")
-    assert error is None  # BL-14 accepts a separate context even outside the catalog group.
+    assert error is None  # The source survives a roster discrepancy.
     with db.unit_of_work() as uow:
         services,needs,_,_ = VolunteerPlanningApplicationService(uow, IDENTITY, grouped).planning_data(PERIOD)
-        assert len(services) == (1 if source_code == catalog_code else 2)
-        assert needs[0].confirmed_occupancy == int(same_group)
-        assert needs[-1].confirmed_occupancy == 1
+        assert len(services) == 1
+        assert needs[0].confirmed_occupancy == int(source_code == catalog_code)
+        assert needs[0].source_known == (source_code == catalog_code)
         assert uow.sportlink_bookings.all()[0].task_code == source_code
 
 
 @pytest.mark.parametrize("source_code", ["701", "741", "761"])
-def test_long_booking_occupies_two_catalog_slots_without_splitting_source(db, source_code):
+def test_long_booking_flags_two_catalog_slots_without_splitting_source(db, source_code):
     catalog = load_shift_catalog()
     bindings = catalog.bindings(PERIOD)
     first = next(b.service for b in bindings if b.task_code == "701"
@@ -432,16 +430,15 @@ def test_long_booking_occupies_two_catalog_slots_without_splitting_source(db, so
     assert value["datumtot"] in booking.provenance.source_value
     with db.unit_of_work() as uow:
         services,needs,_,_ = VolunteerPlanningApplicationService(uow, IDENTITY, catalog).planning_data(PERIOD)
-        assert len(services) == 30
-        services,needs = catalog_projection(catalog,services,needs)
-        assert {n.service_id for n in needs if n.confirmed_occupancy} == {first.service_id, second.service_id}
-        assert all(n.confirmed_occupancy == 1 for n in needs if n.confirmed_occupancy)
+        assert len(services) == 29
+        assert {n.service_id for n in needs if not n.source_known} == {first.service_id, second.service_id}
+        assert not any(n.confirmed_occupancy for n in needs)
     assert snapshot(db)[0] == before
     assert sync(db, catalog, {source_code: [value]})[0] is None
     assert snapshot(db)[0] == before  # Repeated refresh does not accumulate occupancy.
 
 
-def test_multiple_source_codes_and_intervals_count_each_person_once_per_slot(db):
+def test_multiple_source_codes_and_intervals_preserve_exact_and_unmatched_bookings(db):
     catalog = load_shift_catalog()
     service = next(b.service for b in catalog.bindings(PERIOD)
                    if b.task_code == "701" and b.service.starts_at.weekday() == 2
@@ -457,7 +454,7 @@ def test_multiple_source_codes_and_intervals_count_each_person_once_per_slot(db)
     with db.unit_of_work() as uow:
         need = next(n for n in VolunteerPlanningApplicationService(uow, IDENTITY, catalog)
                     .planning_data(PERIOD)[1] if n.service_id == service.service_id)
-        assert (need.confirmed_occupancy, need.open_need, need.remaining_capacity) == (2, 0, 0)
+        assert need.confirmed_occupancy == 2 and not need.source_known
     assert snapshot(db)[0] == before
 
 

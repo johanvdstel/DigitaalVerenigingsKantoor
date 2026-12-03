@@ -235,7 +235,7 @@ def test_unlinked_program_match_warns_and_does_not_hide_candidates(operational_p
     from test_candidate_context_v05 import context, row
 
     app, _, _ = operational_page
-    ctx = replace(context(rows=[row('CKC Onbekend')]), period=PERIOD)
+    ctx = replace(context(rows=[row('CKC Onbekend', wedstrijddatum=f'{PERIOD.start}T11:00:00+02:00')]), period=PERIOD)
     monkeypatch.setattr(CandidateContextApplicationService, 'load', lambda *a, **k: ctx)
     refresh_candidate_sources(app)
     assert not app.exception and not app.error

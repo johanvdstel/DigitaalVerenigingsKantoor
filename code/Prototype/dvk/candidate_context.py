@@ -26,6 +26,9 @@ from .source_diagnostics import source_diagnostics
 from .historical_backlog import HistoricalBacklogSource
 
 
+PROGRAM_CONTEXT_ERROR = "Wedstrijdcontext niet bruikbaar: controleer de teamkoppeling en wedstrijdbronmeldingen."
+
+
 class CandidateSourceError(ValueError):
     """An explicit source problem, never an apparently empty candidate list."""
 
@@ -44,9 +47,40 @@ class CandidateContext:
     csv_loaded_at: datetime | None = None
     source_directory: Path | None = None
 
+    def __post_init__(self):
+        # Re-evaluate the conserved broad error on older stored contexts too.
+        if self.program is not None and self.error in (None, PROGRAM_CONTEXT_ERROR):
+            error = PROGRAM_CONTEXT_ERROR if any(s.severity == "ERROR" for s in self.relevant_program_signals) else None
+            object.__setattr__(self, "error", error)
+
+    @property
+    def relevant_program_signals(self):
+        if self.program is None:
+            return ()
+        return tuple(s for s in self.program.signals if not self.program_signal_outside_period(s))
+
+    def program_signal_outside_period(self, signal):
+        if signal.dataset != "programma":
+            return False
+        from .programma_adapter import SportlinkProgrammaAdapter
+        dates = [link.source_match_datetime for link in self.program.links
+                 if link.record_key == signal.record_key]
+        parser = SportlinkProgrammaAdapter(club_relation_code="")
+        try:
+            return bool(dates) and all(not self.period.contains(parser._parse_sportlink_datetime(raw))
+                                       for raw in dates)
+        except (ValueError, TypeError, AttributeError):
+            return False
+
+    @property
+    def skipped_team_matches(self):
+        from .programma_team_adapter import TEAM_LINK_SIGNAL_CODES
+        return sum(s.severity == "WARNING" and s.code in TEAM_LINK_SIGNAL_CODES
+                   for s in self.relevant_program_signals)
+
     @property
     def diagnostic_details(self):
-        return source_diagnostics(self.source, self.program)
+        return source_diagnostics(self.source, self.program, outside_period=self.program_signal_outside_period)
 
     @property
     def signal_counts(self):
@@ -121,14 +155,13 @@ class CandidateContextApplicationService:
                                     "Wedstrijdcontext is onbekend; laad de kandidaatbronnen opnieuw.",
                                     tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
         program = adapter.import_rows(fetched.rows, retrieved_at=now)
-        error = None
-        if any(signal.severity == "ERROR" for signal in program.signals):
-            error = "Wedstrijdcontext niet bruikbaar: controleer de teamkoppeling en wedstrijdbronmeldingen."
-        return CandidateContext(period, source_period, source, program, now, client.stats, error,
+        return CandidateContext(period, source_period, source, program, now, client.stats, None,
                                 tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
 
     def propose(self, context, *, service, need, planning_app, proposal_run_id):
         self.authorizer.require(self.identity, Permission.VIEW_PLANNING)
+        if not need.source_known:
+            raise CandidateSourceError("Kandidaten zijn geblokkeerd door een roosterafwijking.")
         if context.error or context.program is None:
             raise CandidateSourceError(context.error or "Wedstrijdcontext is niet geladen.")
         if not context.period.contains(service.starts_at):
