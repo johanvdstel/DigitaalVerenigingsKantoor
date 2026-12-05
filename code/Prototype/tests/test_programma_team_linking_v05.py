@@ -116,21 +116,23 @@ def test_missing_cup_target_is_skipped_and_linked_match_is_available():
     assert result.skipped_team_matches == 1
 
 
-@pytest.mark.parametrize(("description", "match_date", "expected_day"), [
-    ("Zaterdag", "2026-10-31T12:30:00Z", "Zaterdag"),
-    ("Zondag", "2026-11-01T12:30:00Z", "Zondag"),
-    ("Zaterdag", "2026-11-01T12:30:00Z", "Zondag"),
-    ("Zondag", "2026-10-31T12:30:00Z", "Zaterdag"),
-    ("", "2026-10-31T12:30:00Z", "Zaterdag"),
-    ("", "2026-11-01T12:30:00Z", "Zondag"),
-    ("Reserve", "2026-10-31T12:30:00Z", "Zaterdag"),
-    ("Zaterdag en zondag", "2026-10-31T12:30:00Z", "Zaterdag"),
-    (None, "2026-10-31T23:30:00Z", "Zondag"),
-    ("", "2026-11-04T12:30:00Z", None),
+@pytest.mark.parametrize(("description", "match_date", "expected_day", "method"), [
+    ("0213 Mannen Zaterdag reserve (A-cat)", "2026-12-15T20:00:00+0100", "Zaterdag", "name_and_competition_matchday"),
+    ("Mannen Zondag reserve", "2026-12-16T20:00:00+0100", "Zondag", "name_and_competition_matchday"),
+    ("Zaterdag", "2026-11-01T12:30:00Z", "Zaterdag", "name_and_competition_matchday"),
+    ("Zondag", "2026-10-31T12:30:00Z", "Zondag", "name_and_competition_matchday"),
+    ("(ZATERDAG) zaterdag", "2026-11-01T12:30:00Z", "Zaterdag", "name_and_competition_matchday"),
+    ("", "2026-10-31T12:30:00Z", "Zaterdag", "name_and_match_day"),
+    (" ", "2026-11-01T12:30:00Z", "Zondag", "name_and_match_day"),
+    ("Vriendschappelijk", "2026-10-31T12:30:00Z", "Zaterdag", "name_and_match_day"),
+    ("zaterdagcompetitie", "2026-11-01T12:30:00Z", "Zondag", "name_and_match_day"),
+    ("Zaterdag/ZONDAG", "2026-11-01T12:30:00Z", None, "unresolved"),
+    (None, "2026-10-31T23:30:00Z", "Zondag", "name_and_match_day"),
+    ("Rijnmond Cup", "2026-12-15T20:00:00+0100", None, "unresolved"),
 ])
 @pytest.mark.parametrize("away", [False, True])
-@pytest.mark.parametrize("kind", ["regulier", "Oefenwedstrijd"])
-def test_team_2_uses_local_match_day_independent_of_competition(description, match_date, expected_day, away, kind):
+@pytest.mark.parametrize("kind", ["regulier", "Oefenwedstrijd", "Rijnmond Cup"])
+def test_team_2_uses_competition_day_before_local_match_day(description, match_date, expected_day, method, away, kind):
     sat = team("2", "Algemeen/Zaterdag")
     sun = team("2", "Algemeen/Zondag", "SYNTHETIC-P2")
     source = row("CKC 2", competitie=description, wedstrijddatum=match_date, competitiesoort=kind)
@@ -143,17 +145,43 @@ def test_team_2_uses_local_match_day_independent_of_competition(description, mat
     link, = result.links
     assert link.competition == (description or "")
     assert link.side == ("AWAY" if away else "HOME")
+    assert link.method == method
     if expected_day is None:
         assert link.status == "ambiguous" and link.method == "unresolved"
-        assert "lokale wedstrijddag" in link.reason
+        expected_reason = "zowel zaterdag als zondag" if description == "Zaterdag/ZONDAG" else "lokale wedstrijddag"
+        assert expected_reason in link.reason
         assert result.signals[0].code == "PROGRAM_TEAM_AMBIGUOUS"
         assert result.signals[0].severity == "WARNING"
         assert result.matches == ()
     else:
         match, = result.matches
         assert match.team_id == f"2 / Algemeen/{expected_day}"
-        assert link.method == "name_and_match_day"
+        assert match.starts_at == datetime.fromisoformat(match_date)
         assert not result.signals
+
+
+def test_explicit_competition_day_without_matching_identity_does_not_fall_back():
+    link = link_program_team(
+        row("CKC 2", competitie="Zaterdag"),
+        [CkcTeamIdentity("2", "Algemeen/Zondag"), CkcTeamIdentity("2")],
+        record_key="SYNTHETIC-W1", parse_match_datetime=datetime.fromisoformat,
+    )
+    assert link.status == "ambiguous"
+    assert link.method == "unresolved"
+    assert "vaste speeldag uit de competitienaam" in link.reason
+
+
+@pytest.mark.parametrize(("overrides", "signal"), [
+    ({"wedstrijddatum": "ongeldig"}, "INVALID_PROGRAM_MATCH_DATETIME"),
+    ({"status": "Afgelast"}, "NON_OPERATIONAL_PROGRAM_MATCH"),
+])
+def test_competition_day_keeps_date_and_status_validation(overrides, signal):
+    result = adapter(team("2", "Algemeen/Zaterdag"), team("2", "Algemeen/Zondag")).import_rows([
+        row("CKC 2", competitie="Mannen Zaterdag reserve", **overrides),
+    ])
+    assert result.links[0].method == "name_and_competition_matchday"
+    assert result.program.matches == ()
+    assert [entry.code for entry in result.signals] == [signal]
 
 
 @pytest.mark.parametrize("description", ["", "Mannen zondag"])
@@ -228,12 +256,18 @@ def test_existing_status_time_and_audit_semantics_remain_available():
 
 def test_resolved_identity_reaches_existing_candidate_selection_without_rule_changes():
     case = W_CASE_BY_ID["W08"]
-    result = adapter(team("O17-1", person=case.person.person_id)).import_rows([
+    result = adapter(
+        team("2", "Algemeen/Zaterdag", case.person.person_id),
+        team("2", "Algemeen/Zondag"),
+    ).import_rows([
         row(thuisteamclubrelatiecode="OTHER", uitteamclubrelatiecode="BBDZ08H",
-            uitteam="CKC O17-1", uitteamid="DIFFERENT-COMPETITION-ID")])
+            uitteam="CKC 2", uitteamid="DIFFERENT-COMPETITION-ID",
+            competitie="0213 Mannen Zaterdag reserve (A-cat)",
+            wedstrijddatum="2026-12-15T20:00:00+0100")])
+    assert result.matches[0].starts_at.isoformat() == "2026-12-15T20:00:00+01:00"
     service = DutyService("SYNTHETIC-SERVICE", "bar", result.matches[0].starts_at,
-                          result.matches[0].starts_at.replace(hour=15), "synthetic", 1)
-    assessed = assess_candidate(case, service, result.team_memberships, result.matches, date(2026, 11, 1))
+                          result.matches[0].starts_at.replace(hour=22), "synthetic", 1)
+    assessed = assess_candidate(case, service, result.team_memberships, result.matches, date(2026, 12, 15))
     assert not assessed.eligible
     assert assessed.match_relation == "away_match_overlaps_service"
 

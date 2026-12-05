@@ -2,7 +2,7 @@
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
-from .sportlink_exports import EXPORT_FILENAMES, read_export_text, default_export_directory, ExportFileError
+from .sportlink_exports import EXPORT_FILENAMES, read_export_text, default_export_directory, ExportFileError, export_access
 from .real_data_import import SportlinkRealDataAdapter
 from .historical_backlog import HISTORICAL_FILENAME, import_historical_backlog, unavailable_history
 
@@ -64,16 +64,17 @@ class LocalCsvSourceApplicationService:
 
     def load(self, *, members_text=None):
         directory = self.directory
-        exports = {dataset: (members_text if dataset == "leden" and members_text is not None
-                             else read_export_text(dataset, directory / filename)).encode("utf-8")
-                   for dataset, filename in EXPORT_FILENAMES.items()}
+        with export_access(directory):
+            exports = {dataset: (members_text if dataset == "leden" and members_text is not None
+                                 else read_export_text(dataset, directory / filename)).encode("utf-8")
+                       for dataset, filename in EXPORT_FILENAMES.items()}
         return LoadedLocalExports(exports, datetime.now().astimezone(), tuple(EXPORT_FILENAMES.values()), directory)
 
-    def duty_control(self, *, as_of, source_period):
+    def duty_control(self, *, as_of, source_period, classification_csv=None):
         from .duty_control_presenter import load_duty_dashboard
         sources = self.load()
         return LocalDutyControl(load_duty_dashboard(sources.exports, as_of=as_of,
-                                                   source_period=source_period), sources)
+                                                   source_period=source_period, classification_csv=classification_csv), sources)
 
     def volunteer_persons(self, *, members_text=None):
         # Synchronization needs only Leden.csv; retain the existing name validation.

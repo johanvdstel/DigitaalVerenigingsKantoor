@@ -4,6 +4,8 @@ from __future__ import annotations
 import csv
 from collections import Counter
 from dataclasses import dataclass
+from hashlib import sha256
+from io import StringIO
 from importlib.resources import files
 from typing import Iterable
 
@@ -11,6 +13,9 @@ from .model import FunctionExemptionPolicy, RoleAssignment, Signal
 from .real_data_import import CommitteeMembership
 
 CONFIGURATION_VERSION = "ckc-v05-step2-round1"
+LEGACY_CLASSIFICATION_CSV = files("dvk").joinpath(
+    "configuration", "function_classification.csv",
+).read_text(encoding="utf-8")
 SourceRegistration = RoleAssignment | CommitteeMembership
 
 
@@ -69,17 +74,47 @@ class FunctionClassifier:
         self.version = version
         self.rules = {}
         if rules is None:
-            with files("dvk").joinpath("configuration/function_classification.csv").open(encoding="utf-8", newline="") as handle:
-                rules = tuple(ClassificationRule(
-                    row["dataset"], row["committee"], row["title"], row["category"],
-                    FunctionExemptionPolicy(row["title"], self._bool(row["self_exempt"]),
-                                            self._bool(row["household_exempt"])))
-                    for row in csv.DictReader(handle))
+            rules = self._read_rules(StringIO(LEGACY_CLASSIFICATION_CSV))
         for rule in rules:
             key = (rule.dataset, clean_text(rule.committee), clean_text(rule.title))
             if key in self.rules:
                 raise ValueError(f"Duplicate classification key: {key!r}")
             self.rules[key] = rule
+
+    @classmethod
+    def from_text(cls, text):
+        version = CONFIGURATION_VERSION if text == LEGACY_CLASSIFICATION_CSV else sha256(text.encode()).hexdigest()
+        return cls(cls._read_rules(StringIO(text)), version=version)
+
+    @classmethod
+    def _read_rules(cls, handle):
+        fields = {"dataset", "committee", "title", "category", "self_exempt", "household_exempt"}
+        categories = {
+            "Eretitel": (True, False),
+            "Betaalde functie – CKC-afspraak": (True, False),
+            "Erkende onbetaalde vrijwilligersfunctie": (True, True),
+        }
+        reader = csv.DictReader(handle, strict=True)
+        rules = []
+        try:
+            if not reader.fieldnames or set(reader.fieldnames) != fields or len(reader.fieldnames) != len(fields):
+                raise ValueError("Ongeldige kolommen in het functieclassificatiebestand.")
+            for row in reader:
+                if None in row or None in row.values():
+                    raise ValueError("Ongeldig aantal classificatievelden.")
+                dataset, committee, title, category = (row[key].strip() for key in
+                                                       ("dataset", "committee", "title", "category"))
+                rights = cls._bool(row["self_exempt"]), cls._bool(row["household_exempt"])
+                if (not title or dataset not in {"functies", "commissies"}
+                        or bool(committee) != (dataset == "commissies") or categories.get(category) != rights):
+                    raise ValueError("Ongeldige functieclassificatie of vrijstellingsrechten.")
+                rules.append(ClassificationRule(dataset, committee, title, category,
+                                                FunctionExemptionPolicy(title, *rights)))
+        except csv.Error as exc:
+            raise ValueError("Ongeldige CSV in het functieclassificatiebestand.") from exc
+        if not rules:
+            raise ValueError("Het functieclassificatiebestand bevat geen regels.")
+        return tuple(rules)
 
     @staticmethod
     def _bool(value: str) -> bool:

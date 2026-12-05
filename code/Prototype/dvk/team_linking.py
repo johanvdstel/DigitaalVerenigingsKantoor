@@ -64,7 +64,7 @@ def link_program_team(
     row: Mapping[str, object], catalog: Iterable[CkcTeamIdentity], *, record_key: str,
     parse_match_datetime: Callable[[str], datetime], operational: bool = True,
 ) -> ProgramTeamLink:
-    """Use the actual local match day only to distinguish equal team names."""
+    """Resolve equal team names by competition day, then by actual local match day."""
     raw = lambda key: str(row.get(key) or "")
     home_code, away_code = raw("thuisteamclubrelatiecode"), raw("uitteamclubrelatiecode")
     home = home_code.strip() == CKC_CLUB_RELATION_CODE
@@ -107,19 +107,32 @@ def link_program_team(
         method = "unique_name"
         reason = "Unieke overeenkomst met bestaand CKC-team"
     elif candidates:
-        try:
-            weekday = parse_match_datetime(raw("wedstrijddatum").strip()).weekday()
-        except ValueError as exc:
-            reason = f"Lokale wedstrijddag niet bepaalbaar voor gelijknamige teams: {exc}"
-        else:
-            matchday = MATCHDAY_BY_WEEKDAY.get(weekday)
+        competition_days = set(re.findall(r"\b(?:zaterdag|zondag)\b", raw("competitie").casefold()))
+        if len(competition_days) == 2:
+            reason = "Competitienaam noemt zowel zaterdag als zondag voor gelijknamige teams"
+        elif competition_days:
+            matchday = f"Algemeen/{next(iter(competition_days)).capitalize()}"
             same_day_teams = tuple(team for team in candidates if team.matchday == matchday)
             if len(same_day_teams) == 1:
                 candidates = same_day_teams
-                method = "name_and_match_day"
-                reason = "Unieke overeenkomst op teamnaam en werkelijke lokale wedstrijddag"
+                method = "name_and_competition_matchday"
+                reason = "Unieke overeenkomst op teamnaam en vaste speeldag in de competitienaam"
             else:
-                reason = "Geen eenduidig gelijknamig CKC-team met vaste speeldag op de lokale wedstrijddag"
+                reason = "Geen eenduidig gelijknamig CKC-team met de vaste speeldag uit de competitienaam"
+        else:
+            try:
+                weekday = parse_match_datetime(raw("wedstrijddatum").strip()).weekday()
+            except ValueError as exc:
+                reason = f"Lokale wedstrijddag niet bepaalbaar voor gelijknamige teams: {exc}"
+            else:
+                matchday = MATCHDAY_BY_WEEKDAY.get(weekday)
+                same_day_teams = tuple(team for team in candidates if team.matchday == matchday)
+                if len(same_day_teams) == 1:
+                    candidates = same_day_teams
+                    method = "name_and_match_day"
+                    reason = "Unieke overeenkomst op teamnaam en werkelijke lokale wedstrijddag"
+                else:
+                    reason = "Geen eenduidig gelijknamig CKC-team met vaste speeldag op de lokale wedstrijddag"
     return ProgramTeamLink(
         **context, side="HOME" if home else "AWAY", original_team_name=original_name,
         source_team_id=raw(side + "teamid"), normalized_name=name,

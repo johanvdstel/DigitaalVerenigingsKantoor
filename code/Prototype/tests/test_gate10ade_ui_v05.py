@@ -1,7 +1,7 @@
 from sportlink_fixtures import source_revision
 import ast
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 from dvk.application_services import AssignmentContext
@@ -29,7 +29,7 @@ def _presentation_namespace():
     ) or (
         isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "DAGEN" for t in node.targets)
     )]
-    namespace = {"datetime": datetime}
+    namespace = {"date": date, "datetime": datetime}
     exec(compile(ast.Module(body=selected, type_ignores=[]), str(SOURCE), "exec"), namespace)
     return namespace
 
@@ -75,7 +75,7 @@ def rendered_app(tmp_path, monkeypatch):
     script = tmp_path / "streamlit_app.py"
     # Fix the clock before the first render; AppTest round-trips identical
     # formatted labels through their display value on unrelated reruns.
-    script.write_text(SOURCE.read_text().replace("value=datetime.now(TZ).date()", "value=date(2026, 9, 14)"))
+    script.write_text(SOURCE.read_text().replace("value=_default_planning_date(datetime.now(TZ).date(), mode)", "value=date(2026, 9, 14)"))
     db = SQLiteDatabase(tmp_path / "dvk_v05.sqlite")
     db.initialize()
     context = _context()

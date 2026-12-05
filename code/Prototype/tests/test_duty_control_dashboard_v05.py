@@ -112,7 +112,8 @@ def test_read_only_ui_boundary():
     text = (Path(__file__).parents[1] / 'streamlit_app.py').read_text().split('### Taakplichtcontrole')[1]
     assert 'st.dataframe' in text and 'LocalCsvSourceApplicationService().duty_control' in text
     assert 'st.file_uploader' not in text
-    assert 'database' not in text and 'st.data_editor' not in text
+    assert 'migrate_schema=False' in text and 'st.data_editor' not in text
+    assert '.initialize()' not in text and '.commit()' not in text
     assert 'refresh-duty-sources' in text
 
 

@@ -6,6 +6,8 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from .duty_control_selection import select_population
+from .function_classification import LEGACY_CLASSIFICATION_CSV
 from .duty_control_presenter import EXPORTS, load_duty_dashboard, present_controls, validate_season
 from .model import DutyQualification, PrototypeCase
 from .no_show import season_id
@@ -22,6 +24,9 @@ from .local_csv_sources import LocalCsvSourceApplicationService
 from .sportlink_exports import EXPORT_FILENAMES
 from .source_diagnostics import source_diagnostics
 from .historical_backlog import HistoricalBacklogSource
+
+
+PROGRAM_CONTEXT_ERROR = "Wedstrijdcontext niet bruikbaar: controleer de teamkoppeling en wedstrijdbronmeldingen."
 
 
 class CandidateSourceError(ValueError):
@@ -42,9 +47,40 @@ class CandidateContext:
     csv_loaded_at: datetime | None = None
     source_directory: Path | None = None
 
+    def __post_init__(self):
+        # Re-evaluate the conserved broad error on older stored contexts too.
+        if self.program is not None and self.error in (None, PROGRAM_CONTEXT_ERROR):
+            error = PROGRAM_CONTEXT_ERROR if any(s.severity == "ERROR" for s in self.relevant_program_signals) else None
+            object.__setattr__(self, "error", error)
+
+    @property
+    def relevant_program_signals(self):
+        if self.program is None:
+            return ()
+        return tuple(s for s in self.program.signals if not self.program_signal_outside_period(s))
+
+    def program_signal_outside_period(self, signal):
+        if signal.dataset != "programma":
+            return False
+        from .programma_adapter import SportlinkProgrammaAdapter
+        dates = [link.source_match_datetime for link in self.program.links
+                 if link.record_key == signal.record_key]
+        parser = SportlinkProgrammaAdapter(club_relation_code="")
+        try:
+            return bool(dates) and all(not self.period.contains(parser._parse_sportlink_datetime(raw))
+                                       for raw in dates)
+        except (ValueError, TypeError, AttributeError):
+            return False
+
+    @property
+    def skipped_team_matches(self):
+        from .programma_team_adapter import TEAM_LINK_SIGNAL_CODES
+        return sum(s.severity == "WARNING" and s.code in TEAM_LINK_SIGNAL_CODES
+                   for s in self.relevant_program_signals)
+
     @property
     def diagnostic_details(self):
-        return source_diagnostics(self.source, self.program)
+        return source_diagnostics(self.source, self.program, outside_period=self.program_signal_outside_period)
 
     @property
     def signal_counts(self):
@@ -60,6 +96,7 @@ class CandidateProposals:
     assessments: tuple
     priorities: tuple
     explanations: tuple
+    notice_controls: tuple = ()
 
 
 class CandidateContextApplicationService:
@@ -71,7 +108,7 @@ class CandidateContextApplicationService:
 
     def load(self, *, period, source_period, client_id, exports=None,
              client_factory=SportlinkProgrammaClient, local_sources=None, members_text=None,
-             before_programma=None):
+             before_programma=None, classification_csv=None):
         self.authorizer.require(self.identity, Permission.VIEW_PLANNING)
         try:
             source_period = validate_season(source_period)
@@ -87,7 +124,9 @@ class CandidateContextApplicationService:
                 source_directory = loaded.directory
             # Reuse the existing strict CSV boundary and complete household context.
             source = load_duty_dashboard(exports, as_of=period.start,
-                                         source_period=source_period, isolate_person_errors=True).source
+                                         source_period=source_period, isolate_person_errors=True,
+                                         classification_csv=(LEGACY_CLASSIFICATION_CSV if classification_csv is None
+                                                             else classification_csv)).source
         except (ValueError, OSError) as exc:
             raise CandidateSourceError(
                 "Kandidaatbronnen niet geladen. Controleer de vijf lokale CSV-bestanden, "
@@ -116,14 +155,13 @@ class CandidateContextApplicationService:
                                     "Wedstrijdcontext is onbekend; laad de kandidaatbronnen opnieuw.",
                                     tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
         program = adapter.import_rows(fetched.rows, retrieved_at=now)
-        error = None
-        if any(signal.severity == "ERROR" for signal in program.signals):
-            error = "Wedstrijdcontext niet bruikbaar: controleer de teamkoppeling en wedstrijdbronmeldingen."
-        return CandidateContext(period, source_period, source, program, now, client.stats, error,
+        return CandidateContext(period, source_period, source, program, now, client.stats, None,
                                 tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
 
     def propose(self, context, *, service, need, planning_app, proposal_run_id):
         self.authorizer.require(self.identity, Permission.VIEW_PLANNING)
+        if not need.source_known:
+            raise CandidateSourceError("Kandidaten zijn geblokkeerd door een roosterafwijking.")
         if context.error or context.program is None:
             raise CandidateSourceError(context.error or "Wedstrijdcontext is niet geladen.")
         if not context.period.contains(service.starts_at):
@@ -198,5 +236,12 @@ class CandidateContextApplicationService:
             f"CKC-{service.service_id}-{priority.person_id}-{proposal_run_id}", service,
             by_case[priority.person_id], by_assessment[priority.person_id], priority, matches,
         ) for priority in priorities)
+        member_rows = [dict(record.values) for record in source.diagnostic_records
+                       if record.dataset == "leden"]
+        if not member_rows:
+            member_rows = [{"Rel. code": person.person_id, "Naam": person.name} for person in source.persons]
+        included = {row.person_id for row in select_population(member_rows, source, service.starts_at.date())
+                    if row.outcome == "Meegenomen"}
+        notice_controls = tuple(control for control in controls if control.person_id in included)
         return CandidateProposals(cases, plan_matchday_proposals(proposals, need, other_weekend), controls, assessments, priorities,
-                                  present_controls(source, controls).rows)
+                                  present_controls(source, controls).rows, notice_controls)

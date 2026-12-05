@@ -81,7 +81,10 @@ def test_distinct_shielded_bookings_same_service_and_reorder_are_preserved(db, c
     assert sync(db, catalog, payloads)[0] is None
     before = snapshot(db)
     with db.unit_of_work() as u:
-        assert VolunteerPlanningApplicationService(u, IDENTITY, catalog).planning_data(PERIOD)[1][0].confirmed_occupancy == 3
+        app = VolunteerPlanningApplicationService(u, IDENTITY, catalog)
+        need = app.planning_data(PERIOD)[1][0]
+        assert need.confirmed_occupancy == 2 and not need.source_known
+        assert app.roster(PERIOD).discrepancy_count == 1
         assert u.sportlink_bookings.refresh_state()["identity"]["shielded"] == 2
     assert sync(db, catalog, {"A": list(reversed(payloads["A"]))})[0] is None
     after = snapshot(db)
@@ -168,9 +171,8 @@ def test_unlinked_overlap_on_combined_bar_slots(db):
     assert sync(db, catalog, {"741": [value]})[0] is None
     with db.unit_of_work() as u:
         services, needs, _, _ = VolunteerPlanningApplicationService(u, IDENTITY, catalog).planning_data(PERIOD)
-        occupied = [(s, n) for s, n in zip(services, needs) if n.confirmed_occupancy]
-        assert len(occupied) == 3  # BL-14: two catalog slots plus the actual long source interval.
-        assert all(n.confirmed_occupancy == 1 for _, n in occupied)
+        assert not any(n.confirmed_occupancy for n in needs)
+        assert sum(not n.source_known for n in needs) == 2
         assert len(u.sportlink_bookings.all()) == 1
 
 
@@ -206,10 +208,9 @@ def test_local_ui_shows_names_counts_and_excludes_unlinked_no_show_options(tmp_p
     assert any("Afgeschermd" in t and "Nee" in t for t in tables)
     source_table = next(t.value for t in app.table if "No-showregistratie mogelijk" in t.value.columns)
     assert source_table.to_string(index=False).count("Afgeschermd") == shielded_count
-    from ui_table_events import table
-    service_table = table(app, "services_editor-").value
-    assert service_table.loc[service_table["Sportlink"].str.contains("Afgeschermd"), "Sportlink"].iloc[0].count("Afgeschermd") == shielded_count
-    assert "source_occurrence" not in text + "\n".join(tables) + service_table.to_string()
+    next(button for button in app.button if (button.key or '').startswith('planner-duty-')).click().run()
+    assert sum(item.value == "Afgeschermd" for item in app.markdown) == shielded_count
+    assert "source_occurrence" not in text + "\n".join(tables)
     from sportlink_fixtures import open_no_show_ui
     open_no_show_ui(app, database, monkeypatch)
     no_show = next(w for w in app.selectbox if w.label == "Inroostering")
