@@ -20,7 +20,7 @@ from dvk.sportlink_exports import EXPORT_FILENAMES, default_export_directory
 from dvk.vrijwilligers_client import (
     SportlinkVrijwilligersClient, VrijwilligersFetchError, VrijwilligersFetchResult,
 )
-from test_candidate_context_v05 import exports
+from test_candidate_context_v05 import csv_bytes, exports
 from test_historical_backlog_v05 import history_row, history_text
 from test_planning_ui_names_v05 import SOURCE
 from test_programma_team_linking_v05 import row as program_row
@@ -162,6 +162,71 @@ with SQLiteDatabase(sys.argv[1]).unit_of_work(migrate_schema=False) as uow:
 """, str(database.path),
     ], text=True)
     assert child.strip() == "SYNTH 4"
+
+
+def test_competition_matchday_applies_on_source_refresh_and_persists(sources, tmp_path, monkeypatch):
+    folder, calls = sources
+    members = [dict(pid=pid, born="01-01-1990", team="2") for pid in ("M1", "M2")]
+    data = exports(members=members)
+    teams = [
+        {"Rel. code": pid, "Team": "2", "Teamsoort": "Bond", "Teamrol": "Teamspeler",
+         "Spelend lid": "Ja", "Speeldag": f"Algemeen/{day}"}
+        for pid, day in (("M1", "Zaterdag"), ("M2", "Zondag"))
+    ]
+    data["teams"] = csv_bytes(list(teams[0]), teams)
+    for dataset, content in data.items():
+        (folder / EXPORT_FILENAMES[dataset]).write_bytes(content)
+
+    source = program_row("CKC 2", wedstrijddatum="2026-12-15T20:00:00+0100")
+
+    def program(self, **kwargs):
+        calls.append(("program", None))
+        return ProgrammaFetchResult((dict(source),))
+
+    monkeypatch.setattr(SportlinkProgrammaClient, "fetch_rows", program)
+    app, database = open_page(tmp_path)
+    app.button(key="nav-planning").click().run()
+    app.date_input(key="planning-from").set_value(datetime(2026, 12, 7).date()).run()
+    app.button(key="activate-planning").click().run()
+    assert not app.exception
+    before = app.session_state["candidate-context"]
+    assert before.program.links[0].method == "unresolved"
+    assert not before.relevant_program_signals
+    before_calls = list(calls)
+
+    source["competitie"] = "0213 Mannen Zaterdag reserve (A-cat)"
+    fresh = AppTest.from_file(str(tmp_path / "streamlit_app.py"), default_timeout=20).run()
+    fresh.button(key="nav-planning").click().run()
+    fresh.button(key="resume-planning").click().run()
+    assert fresh.session_state["candidate-context"] == before
+    assert calls == before_calls
+
+    fresh.button(key="nav-sources").click().run()
+    fresh.button(key="load-candidate-sources").click().run()
+    assert not fresh.exception
+    assert calls == before_calls + [
+        *(("csv", name) for name in (*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME)),
+        ("program", None),
+    ]
+    after = fresh.session_state["candidate-context"]
+    assert after.program.links[0].method == "name_and_competition_matchday"
+    assert after.program.matches[0].team_id == "2 / Algemeen/Zaterdag"
+    assert not after.period.contains(after.program.matches[0].starts_at)
+
+    child = subprocess.check_output([
+        sys.executable, "-c", """
+import sys
+from dvk.persistence import SQLiteDatabase
+from dvk.planning_runtime import prepare_planning
+db = SQLiteDatabase(sys.argv[1])
+prepare_planning(db)
+with db.unit_of_work(migrate_schema=False) as uow:
+    session = uow.planning_sessions.get()
+    link, = uow.planning_sessions.candidate_sources(session.session_id).context.program.links
+    print(link.method, link.identity.matchday)
+""", str(database.path),
+    ], text=True)
+    assert child.strip() == "name_and_competition_matchday Algemeen/Zaterdag"
 
 
 @pytest.mark.parametrize("fault", [
