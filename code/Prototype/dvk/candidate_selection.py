@@ -118,7 +118,7 @@ def _assess_legacy_candidate(
 
     if home_away == "home":
         if overlap:
-            if executor_category == "parent_guardian":
+            if executor_category == "parent_guardian" and is_youth_team(team.team_id):
                 return CandidateAssessment(
                     person_id, service.service_id, True, executor_category,
                     team.team_id, "home", "home_match_overlaps_service", "preferred",

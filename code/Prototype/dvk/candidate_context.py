@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .duty_control_selection import select_population
+from .football_participation import is_bond_team_player
 from .function_classification import LEGACY_CLASSIFICATION_CSV
 from .duty_control_presenter import EXPORTS, load_duty_dashboard, present_controls, validate_season
 from .model import DutyQualification, PrototypeCase
@@ -15,6 +16,7 @@ from .planning import PlanningPeriod
 from .prioritization import prioritize_candidates
 from .programma_client import ProgrammaFetchError, ProgrammaFetchStats, SportlinkProgrammaClient
 from .programma_team_adapter import CkcProgrammaAdapter, LinkedProgramImportResult
+from .team_linking import membership_identity
 from .team_matchday import (TeamMatchdayError, validate_source_team_matchdays,
                             other_weekend_persons, plan_matchday_proposals)
 from .proposals import create_assignment_proposal
@@ -221,8 +223,20 @@ class CandidateContextApplicationService:
             control.person_id,
         ) for control in usable}
         matches = context.program.matches
+        # Roles are retained in the source snapshot, including sessions saved
+        # before this filter. Keep the Programma projection intact for other uses.
+        playing_teams = {
+            (membership.person_id, identity.team_id)
+            for membership in source.team_memberships
+            if is_bond_team_player(membership.team_type, membership.team_role, membership.playing_member)
+            if (identity := membership_identity(membership)) is not None
+        }
+        playing_memberships = tuple(
+            membership for membership in context.program.team_memberships
+            if (membership.person_id, membership.team_id) in playing_teams
+        )
         assessments = planning_app.assess_candidates(
-            cases=cases, service=service, team_memberships=context.program.team_memberships,
+            cases=cases, service=service, team_memberships=playing_memberships,
             matches=matches, today=service.starts_at.date(), duty_qualifications=qualifications,
         )
         history = context.historical_backlog
