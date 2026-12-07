@@ -54,7 +54,9 @@ def period_capacity(rows, known):
 
 
 
+def roster_sort_key(row):
+    return row.starts_at.date(), row.service_type.casefold(), row.starts_at, row.service_id
+
+
 def sorted_roster(rows):
-    return sorted(rows, key=lambda row: (
-        row.starts_at.date(), row.service_type.casefold(), row.starts_at, row.service_id,
-    ))
+    return sorted(rows, key=roster_sort_key)

@@ -27,7 +27,7 @@ from dvk.planning_diagnostics import trace_planning
 from dvk.planning import PlanningPeriod
 from dvk.planning_session import PlanningCandidateSources, PlanningSessionApplicationService
 from dvk.proposals import match_for_assessment
-from dvk.planner_presenter import period_capacity, sorted_roster
+from dvk.planner_presenter import period_capacity, roster_sort_key, sorted_roster
 from dvk.security import Identity, Permission
 from dvk.vrijwilligers_client import SportlinkVrijwilligersClient, VrijwilligersFetchError
 from dvk.vrijwilligers_adapter import SportlinkVrijwilligersAdapter
@@ -264,7 +264,11 @@ def _render_planning():
             st.markdown("#### Tijdelijke werkvoorraad")
             if any(row.service not in services for row in temporary_rows):
                 st.warning("Eerder ingedeelde diensten buiten de catalogus blijven in de werkvoorraad zichtbaar en kunnen individueel worden ingetrokken.")
-            _render_temporary(database, identity, temporary_rows, "review")
+            review_rows = sorted(temporary_rows, key=lambda row: (
+                row.service is None, roster_sort_key(row.service) if row.service else (),
+            ))
+            with st.container(key="planner-review-assignments"):
+                _render_temporary(database, identity, review_rows, "review")
             if message := st.session_state.pop("undo-planning-result", None):
                 st.success(message)
         return
@@ -556,8 +560,13 @@ def _render_temporary(database, identity, rows, view):
     if not rows:
         st.caption("Geen tijdelijke DVK-indelingen.")
     for row in rows:
-        st.write(_assignment_label(row) if view == "review" else row.person_name or "Persoon onbekend")
-        if st.button("Ongedaan maken", key=f"planner-undo-{view}-{row.assignment.assignment_id}"):
+        if view == "review":
+            label, action = st.columns(2, gap="small", vertical_alignment="center")
+            label.write(_assignment_label(row))
+        else:
+            st.write(row.person_name or "Persoon onbekend")
+            action = st
+        if action.button("Ongedaan maken", key=f"planner-undo-{view}-{row.assignment.assignment_id}"):
             try:
                 with database.unit_of_work() as uow:
                     ProposalDecisionApplicationService(identity, uow=uow).undo(row.assignment.assignment_id)

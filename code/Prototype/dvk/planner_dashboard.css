@@ -195,6 +195,20 @@
     line-height: 1.4;
     inset-inline-start: 0;
 }
+.st-key-planner-review-assignments { gap: .25rem; }
+.st-key-planner-review-assignments [data-testid="stHorizontalBlock"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: .5rem;
+}
+.st-key-planner-review-assignments [data-testid="stColumn"] {
+    width: auto;
+    min-width: 0;
+}
+.st-key-planner-review-assignments p { overflow-wrap: anywhere; }
+.st-key-planner-review-assignments button { white-space: nowrap; }
+
 .st-key-planner-assign button[kind="primary"]:not(:disabled) {
     background: #175baa;
     border-color: #175baa;
