@@ -1,6 +1,8 @@
 # DVK v0.5 — Acceptatie Iteratie 11: Planner Dashboard
 
-**Functioneel geaccepteerd: 8 december 2026.** PR #74, doelbranch prototype-v0.5. Formele merge en release staan nog open. Geen productieacceptatie of Sportlink-schrijfrechten.
+**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
+
+**Functioneel geaccepteerd: 8 december 2026.** PR #74, doelbranch prototype-v0.5. Merge PR #74 en integratie-CI afgerond; release naar main staat nog open. Geen productieacceptatie of Sportlink-schrijfrechten.
 
 ## Scope en werking
 
