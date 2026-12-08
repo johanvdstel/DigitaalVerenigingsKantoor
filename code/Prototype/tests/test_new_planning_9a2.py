@@ -20,12 +20,12 @@ from dvk.sportlink_exports import EXPORT_FILENAMES, default_export_directory
 from dvk.vrijwilligers_client import (
     SportlinkVrijwilligersClient, VrijwilligersFetchError, VrijwilligersFetchResult,
 )
-from test_candidate_context_v05 import exports
+from test_candidate_context_v05 import csv_bytes, exports
 from test_historical_backlog_v05 import history_row, history_text
 from test_planning_ui_names_v05 import SOURCE
 from test_programma_team_linking_v05 import row as program_row
 from test_volunteer_planning_integration_v05 import IDENTITY, PERIOD, people, row, seed_work, snapshot
-from ui_table_events import table
+
 
 
 def open_page(tmp_path):
@@ -67,7 +67,7 @@ def sources(monkeypatch):
     return folder, calls
 
 
-def test_current_week_and_one_ordered_load_cycle(sources, tmp_path):
+def test_next_week_and_one_ordered_load_cycle(sources, tmp_path):
     _, calls = sources
     app, database = open_page(tmp_path)
     app.button(key="nav-sources").click().run()
@@ -75,10 +75,10 @@ def test_current_week_and_one_ordered_load_cycle(sources, tmp_path):
     assert not calls
     assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     today = datetime.now(TZ).date()
-    monday = today - timedelta(days=today.weekday())
+    monday = today + timedelta(days=7 - today.weekday())
     expected = PlanningPeriod(monday, monday + timedelta(days=6))
     assert app.radio(key="planning-mode").value == "Week"
-    assert app.date_input(key="planning-from").value == today
+    assert app.date_input(key="planning-from").value == monday
     assert any(f"{expected.start:%d-%m-%Y} t/m {expected.end:%d-%m-%Y}" in item.value for item in app.markdown)
     app.button(key="activate-planning").click().run()
     assert not app.exception
@@ -98,7 +98,9 @@ def test_current_week_and_one_ordered_load_cycle(sources, tmp_path):
         assert source_rows.loc[name, "Status"] == expected_status
     assert source_rows.loc["Sportlink Programma", "Status"] == "Geslaagd, geen operationele wedstrijden"
     assert source_rows.loc["Sportlink Vrijwilligers", "Status"] == "Geslaagd, geen inroosteringen"
-    assert set(table(app, "services_editor-").value["Sportlink"]) == {"geen namen"}
+    assert next(metric.value for metric in app.metric if metric.label == "Ingeroosterd in Sportlink") == "0"
+    next(button for button in app.button if (button.key or "").startswith("planner-duty-")).click().run()
+    assert any(item.value == "Geen boekingen" for item in app.markdown)
 
 
 def test_custom_period_and_durable_resume_with_two_shielded_bookings(sources, tmp_path, monkeypatch):
@@ -120,7 +122,7 @@ def test_custom_period_and_durable_resume_with_two_shielded_bookings(sources, tm
     monkeypatch.setattr(SportlinkProgrammaClient, "fetch_rows", program)
     monkeypatch.setattr(SportlinkVrijwilligersClient, "fetch_rows", volunteers)
     app.button(key="nav-planning").click().run()
-    app.radio(key="planning-mode").set_value("Aangepast").run()
+    app.radio(key="planning-mode").set_value("Periode").run()
     app.date_input(key="planning-from").set_value(PERIOD.start).run()
     app.date_input(key="planning-until").set_value(PERIOD.end).run()
     assert not calls
@@ -147,7 +149,7 @@ def test_custom_period_and_durable_resume_with_two_shielded_bookings(sources, tm
     assert set(statuses(fresh).loc[["Sportlink Programma", "Sportlink Vrijwilligers"], "Status"]) == {
         "Technisch geslaagd",
     }
-    assert table(fresh, "services_editor-").value["Tijdelijk DVK"].sum() == 1
+    assert next(metric.value for metric in fresh.metric if metric.label == "Tijdelijk ingedeeld in DVK") == "1"
     assert snapshot(database) == before and calls == before_calls
     child = subprocess.check_output([
         sys.executable, "-c", """
@@ -160,6 +162,71 @@ with SQLiteDatabase(sys.argv[1]).unit_of_work(migrate_schema=False) as uow:
 """, str(database.path),
     ], text=True)
     assert child.strip() == "SYNTH 4"
+
+
+def test_competition_matchday_applies_on_source_refresh_and_persists(sources, tmp_path, monkeypatch):
+    folder, calls = sources
+    members = [dict(pid=pid, born="01-01-1990", team="2") for pid in ("M1", "M2")]
+    data = exports(members=members)
+    teams = [
+        {"Rel. code": pid, "Team": "2", "Teamsoort": "Bond", "Teamrol": "Teamspeler",
+         "Spelend lid": "Ja", "Speeldag": f"Algemeen/{day}"}
+        for pid, day in (("M1", "Zaterdag"), ("M2", "Zondag"))
+    ]
+    data["teams"] = csv_bytes(list(teams[0]), teams)
+    for dataset, content in data.items():
+        (folder / EXPORT_FILENAMES[dataset]).write_bytes(content)
+
+    source = program_row("CKC 2", wedstrijddatum="2026-12-15T20:00:00+0100")
+
+    def program(self, **kwargs):
+        calls.append(("program", None))
+        return ProgrammaFetchResult((dict(source),))
+
+    monkeypatch.setattr(SportlinkProgrammaClient, "fetch_rows", program)
+    app, database = open_page(tmp_path)
+    app.button(key="nav-planning").click().run()
+    app.date_input(key="planning-from").set_value(datetime(2026, 12, 7).date()).run()
+    app.button(key="activate-planning").click().run()
+    assert not app.exception
+    before = app.session_state["candidate-context"]
+    assert before.program.links[0].method == "unresolved"
+    assert not before.relevant_program_signals
+    before_calls = list(calls)
+
+    source["competitie"] = "0213 Mannen Zaterdag reserve (A-cat)"
+    fresh = AppTest.from_file(str(tmp_path / "streamlit_app.py"), default_timeout=20).run()
+    fresh.button(key="nav-planning").click().run()
+    fresh.button(key="resume-planning").click().run()
+    assert fresh.session_state["candidate-context"] == before
+    assert calls == before_calls
+
+    fresh.button(key="nav-sources").click().run()
+    fresh.button(key="load-candidate-sources").click().run()
+    assert not fresh.exception
+    assert calls == before_calls + [
+        *(("csv", name) for name in (*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME)),
+        ("program", None),
+    ]
+    after = fresh.session_state["candidate-context"]
+    assert after.program.links[0].method == "name_and_competition_matchday"
+    assert after.program.matches[0].team_id == "2 / Algemeen/Zaterdag"
+    assert not after.period.contains(after.program.matches[0].starts_at)
+
+    child = subprocess.check_output([
+        sys.executable, "-c", """
+import sys
+from dvk.persistence import SQLiteDatabase
+from dvk.planning_runtime import prepare_planning
+db = SQLiteDatabase(sys.argv[1])
+prepare_planning(db)
+with db.unit_of_work(migrate_schema=False) as uow:
+    session = uow.planning_sessions.get()
+    link, = uow.planning_sessions.candidate_sources(session.session_id).context.program.links
+    print(link.method, link.identity.matchday)
+""", str(database.path),
+    ], text=True)
+    assert child.strip() == "name_and_competition_matchday Algemeen/Zaterdag"
 
 
 @pytest.mark.parametrize("fault", [
@@ -218,13 +285,13 @@ def test_partial_sources_stay_explicit_and_only_safe_results_are_used(sources, t
         assert program == "Geslaagd, geen operationele wedstrijden"
         assert "Geen gevalideerde bron gepubliceerd" in rows.loc["Sportlink Vrijwilligers", "Toelichting"]
     has_valid_occupancy = fault not in {"missing-members", "vrijwilligers"}
-    service_rows = table(app, "services_editor-").value
-    assert set(service_rows["Sportlink"]) == ({"geen namen"} if has_valid_occupancy else {"Onbekend"})
-    app.session_state["selected_service_id"] = service_rows.iloc[0].service_id
-    app.run()
+    assert next(metric.value for metric in app.metric if metric.label == "Ingeroosterd in Sportlink") == (
+        "0" if has_valid_occupancy else "Onbekend")
+    next(button for button in app.button if (button.key or "").startswith("planner-duty-")).click().run()
+    assert any(item.value == ("Geen boekingen" if has_valid_occupancy else "Onbekend") for item in app.markdown)
     assert not app.exception
     assert any("Kandidaten zijn beschikbaar na een geslaagde bronimport" in item.value for item in app.info)
-    assert not any(frame.key and frame.key.startswith("candidate-table-") for frame in app.dataframe)
+    assert not any((widget.key or "").startswith("candidate-pick-") for widget in app.checkbox)
     assert not any("eerste automatische bronlading" in item.value for item in app.warning)
     with database.unit_of_work() as uow:
         sessions = PlanningSessionApplicationService(uow, IDENTITY)

@@ -19,6 +19,7 @@ class StaffingNeed:
     open_need: int
     remaining_capacity: int
     temporary_occupancy: int = 0
+    source_known: bool = True
 
     @property
     def planning_occupancy(self) -> int:

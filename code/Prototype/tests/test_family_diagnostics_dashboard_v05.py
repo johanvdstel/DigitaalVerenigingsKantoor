@@ -3,7 +3,6 @@ from dataclasses import replace
 from datetime import date
 from io import BytesIO
 from pathlib import Path
-import sqlite3
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -110,12 +109,18 @@ def test_ui_details_are_read_only_and_follow_filter(tmp_path, monkeypatch):
     view = load_duty_dashboard(files, as_of=TODAY, source_period='2026-2027')
     path = tmp_path / 'streamlit_app.py'
     path.write_text((Path(__file__).parents[1] / 'streamlit_app.py').read_text())
-    def unavailable(self):
-        raise sqlite3.OperationalError('no such table: sportlink_bookings')
+    from dvk.planning_session import PlanningSessionApplicationService
+    from test_volunteer_planning_integration_v05 import IDENTITY
+
+    db = SQLiteDatabase(tmp_path / 'dvk_v05.sqlite')
+    with db.unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
+    before = db.path.read_bytes()
+
     def forbidden(*args, **kwargs):
-        pytest.fail('No database/Sportlink access allowed for details')
-    monkeypatch.setattr(SQLiteDatabase,'initialize',unavailable)
-    monkeypatch.setattr(sqlite3,'connect',forbidden)
+        pytest.fail('No database initialization or Sportlink access allowed for details')
+
+    monkeypatch.setattr(SQLiteDatabase, 'initialize', forbidden)
     monkeypatch.setattr(SportlinkVrijwilligersClient,'fetch_rows',forbidden)
     monkeypatch.setattr('dvk.local_csv_sources.read_export_text', lambda dataset, explicit_path=None: files[dataset].decode('utf-8-sig'))
     app = AppTest.from_file(str(path))
@@ -131,6 +136,7 @@ def test_ui_details_are_read_only_and_follow_filter(tmp_path, monkeypatch):
     app.radio(key='duty-control-filter').set_value('Alleen afwijkingen').run()
     assert not app.exception
     assert not any('Oorzaak' in item.value.columns for item in app.dataframe)
+    assert db.path.read_bytes() == before
 
 
 @pytest.mark.parametrize('same_address', [False, True])

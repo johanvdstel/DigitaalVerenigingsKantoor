@@ -8,7 +8,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .football_participation import is_bond_team_player
-from .sportlink_exports import EXPORT_FILENAMES, default_export_directory, export_path, read_export_text
+from .sportlink_exports import EXPORT_FILENAMES, default_export_directory, export_path, read_export_text, export_access
+from contextlib import ExitStack
 from .model import DutyPolicy, DutyPosition, Membership, Person, RoleAssignment, SportlinkDutyRegistration
 
 if TYPE_CHECKING:
@@ -101,12 +102,15 @@ class RealDataImportResult:
     source_dates: tuple[tuple[str, date], ...] = ()
     membership_as_of: tuple[tuple[str, bool | None], ...] = ()
     diagnostic_records: tuple[DiagnosticSourceRecord, ...] = ()
+    classification_csv: str | None = None
 
     @property
     def function_classification(self) -> FunctionClassificationResult:
         """Separately derived CKC rights, also used by the round-2 derivation."""
         from .function_classification import FunctionClassifier
-        return FunctionClassifier().classify_many((*self.roles, *self.committees))
+        classifier = (FunctionClassifier() if self.classification_csv is None
+                      else FunctionClassifier.from_text(self.classification_csv))
+        return classifier.classify_many((*self.roles, *self.committees))
 
     def derive_member_duties(self, as_of: date, policy: DutyPolicy | None = None) -> tuple[MemberDutyExpectation, ...]:
         """Round-2 source-based expectation; no Sportlink hours comparison."""
@@ -124,6 +128,14 @@ _DEFAULT_DUTY_EXPORT = object()
 
 class SportlinkRealDataAdapter:
     """Read-only v0.4 adapter. Sportlink field names live only in this layer."""
+
+    BIRTH_DATE_COLUMNS = ("Geb.dat.", "Geboortedatum", "Geb. dat.")
+
+    @classmethod
+    def birth_date_value(cls, row):
+        # Preserve the existing precedence when an export contains multiple aliases.
+        return next((value for field in cls.BIRTH_DATE_COLUMNS
+                     if (value := cls.value(row, field))), "")
 
     REQUIRED_COLUMNS = {
         "leden": {"Rel. code", "Naam", "Lidstatus", "Lidsoort", "Status lidmaatschap"},
@@ -166,16 +178,24 @@ class SportlinkRealDataAdapter:
         def read(path, dataset):
             return self.read_rows(directory / EXPORT_FILENAMES[dataset] if path is None else path, dataset)
 
-        member_rows = read(members_path, "leden")
-        function_rows = read(functions_path, "functies")
-        committee_rows = read(committees_path, "commissies")
-        duty_rows = (read(None if duty_path is _DEFAULT_DUTY_EXPORT else duty_path, "vrijwilligers_periode")
-                     if duty_path is not None else [])
-        team_rows = read(teams_path, "teams")
+        disk_sources = [path for path in (*paths, duty_path)
+                        if isinstance(path, (str, Path)) and Path(path).name in EXPORT_FILENAMES.values()]
+        folders = {Path(path).parent.resolve() for path in disk_sources}
+        if directory is not None:
+            folders.add(directory.resolve())
+        with ExitStack() as guards:
+            for folder in sorted(folders):
+                guards.enter_context(export_access(folder))
+            member_rows = read(members_path, "leden")
+            function_rows = read(functions_path, "functies")
+            committee_rows = read(committees_path, "commissies")
+            duty_rows = (read(None if duty_path is _DEFAULT_DUTY_EXPORT else duty_path, "vrijwilligers_periode")
+                         if duty_path is not None else [])
+            team_rows = read(teams_path, "teams")
 
         # Keep only fields needed for source diagnostics, including rejected rows.
         fields = {
-            "leden": ("Rel. code", "Naam", "Lidstatus", "Afmelddatum", "Lidsoort", "Geb.dat.", "Geboortedatum"),
+            "leden": ("Rel. code", "Naam", "Lidstatus", "Afmelddatum", "Lidsoort", *self.BIRTH_DATE_COLUMNS),
             "functies": ("Rel. code", "Functie", "Begindatum", "Einddatum"),
             "commissies": ("Rel. code", "Commissie", "Functie", "Begindatum", "Einddatum"),
             "teams": ("Rel. code", "Team", "Teamsoort", "Teamrol", "Spelend lid", "Speeldag"),
@@ -201,7 +221,7 @@ class SportlinkRealDataAdapter:
             if len(variants) > 1:
                 signals.append(DataQualitySignal("DUPLICATE_PERSON_SOURCE_RECORD", "WARNING", "leden", pid,
                                                  f"{len(variants)} bronregels met dezelfde Rel. code"))
-            identities = {(self.value(r, "Naam"), self.value(r, "Geb.dat.") or self.value(r, "Geboortedatum")) for r in variants}
+            identities = {(self.value(r, "Naam"), self.birth_date_value(r)) for r in variants}
             if len(identities) > 1:
                 signals.append(DataQualitySignal("CONFLICTING_DUPLICATE_IDENTITY", "ERROR", "leden", pid,
                                                  "Dubbele Rel. code heeft conflicterende naam/geboortedatum"))
@@ -224,7 +244,7 @@ class SportlinkRealDataAdapter:
             activity = self.value(row, "Spelactiviteiten (bond)")
             plays = False  # B-02: only a qualifying Teams row proves bond-team participation
             try:
-                birth_date = self.parse_date(self.value(row, "Geb.dat.") or self.value(row, "Geboortedatum"))
+                birth_date = self.parse_date(self.birth_date_value(row))
             except ValueError:
                 if not isolate_person_errors:
                     raise
@@ -410,11 +430,13 @@ class SportlinkRealDataAdapter:
         except csv.Error:
             delimiter = ";"
         reader = csv.DictReader(text.splitlines(), delimiter=delimiter, strict=strict)
+        if strict and reader.fieldnames and len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ValueError(f"{name}: dubbele CSV-kolomkoppen.")
         missing = cls.REQUIRED_COLUMNS[dataset] - set(reader.fieldnames or ())
         if missing:
             raise ValueError(f"{name}: missing columns: {', '.join(sorted(missing))}")
-        if dataset == "leden" and not ({"Geb.dat.", "Geboortedatum"} & set(reader.fieldnames or ())):
-            raise ValueError(f"{name}: missing columns: Geb.dat. (or legacy Geboortedatum)")
+        if dataset == "leden" and not (set(cls.BIRTH_DATE_COLUMNS) & set(reader.fieldnames or ())):
+            raise ValueError(f"{name}: missing columns: Geb.dat. (of Geboortedatum of Geb. dat.)")
         return list(reader)
 
     @classmethod

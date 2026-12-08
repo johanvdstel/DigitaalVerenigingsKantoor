@@ -1,5 +1,11 @@
 # DVK Prototype v0.4 — functioneel geaccepteerde baseline
 
+**Actuele v0.5-stand:** Iteratie 11 integraal functioneel geaccepteerd op 8 december 2026; PR #74 nog ongemerged. Zie [actueel acceptatie- en werkingscontract](DVK-v0.5-iteratie-11-acceptatie.md). Onderstaande v0.4-beschrijving is historisch. Planner Dashboard, Databronnen en No-showmanagement zijn afzonderlijke functies; standaard nieuwe planning eerstvolgende kalenderweek. Externe configuratierevisies en opgeslagen broncontext zijn leidend.
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Status: functioneel geaccepteerd op 13 september 2026.**
 
 Dit is het uitvoerbare prototype van het Digitaal Verenigingskantoor (DVK) voor de werkstroom Ledendiensten & Vrijwilligersbeleid. Prototype v0.4 bouwt voort op de volledig behouden v0.3-baseline en voegt read-only real-data-integratie toe.

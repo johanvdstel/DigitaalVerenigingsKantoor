@@ -4,6 +4,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.application_services import PlanningApplicationService
 from dvk.candidate_presenter import priority_explanation
@@ -171,7 +172,7 @@ def test_duty_control_does_not_access_historical_source(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError('Duty control must never load historical hours')
     monkeypatch.setattr(LocalCsvSourceApplicationService, 'historical_backlog', forbidden)
-    result = LocalCsvSourceApplicationService().duty_control(as_of=date(2026,10,24),source_period='2026-2027')
+    result = LocalCsvSourceApplicationService().duty_control(classification_csv=LEGACY_CLASSIFICATION_CSV, as_of=date(2026,10,24),source_period='2026-2027')
     assert result.dashboard.rows[0].registered == '10'
 
 

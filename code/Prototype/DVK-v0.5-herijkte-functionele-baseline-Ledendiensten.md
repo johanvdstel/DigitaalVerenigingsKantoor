@@ -1,5 +1,11 @@
 # DVK Prototype v0.5 — Herijkte functionele baseline Ledendiensten
 
+**Geaccepteerde aanvulling Iteratie 11:** O1 gelijke relevante populatie op dezelfde peildatum, volledige huishoudcontext vóór selectie; betrouwbare Sportlink A leidend. O6 uitsluitend Bond, Teamspeler en Spelend lid = Ja op dezelfde registratie; buiten zaterdag overlappende thuiswedstrijduitzondering alleen jeugdteam met ouder/verzorger als uitvoerder. Senior en zelf uitvoerende jeugd bij overlap uitgesloten. JO/MO/O t/m 20 jeugd, O21/O23/MO23 senior. Zaterdagregels, 12:30, BL-20 en overige prioriteitsgroepen ongewijzigd. O8 externe classificatie enige operationele bron; Assistenttrainer Sen. persoonlijke en gezinsvrijstelling. Zie [geaccepteerde details](DVK-v0.5-iteratie-11-acceptatie.md).
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Status:** functioneel geaccepteerd op 2 oktober 2026; B-08 en V-05 herijkt op 26 oktober 2026  
 **Datum:** 2 oktober 2026  
 **Werkstroom:** Ledendiensten & Vrijwilligersbeleid  

@@ -45,6 +45,7 @@ class PlanningServiceRow:
     match_starts_at: datetime | None = None
     source_occupancy: int = 0
     temporary_occupancy: int = 0
+    source_known: bool = True
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,7 @@ def build_planning_overview(
             linked_match.match_id if linked_match else None,
             linked_match.team_id if linked_match else None,
             linked_match.starts_at if linked_match else None,
-            need.confirmed_occupancy, need.temporary_occupancy,
+            need.confirmed_occupancy, need.temporary_occupancy, need.source_known,
         ))
     return PlanningOverview(
         period,

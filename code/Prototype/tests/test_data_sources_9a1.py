@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.historical_backlog import HISTORICAL_FILENAME
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -22,7 +23,6 @@ from test_candidate_context_v05 import exports
 from test_navigation_v05 import app_at
 from test_planning_ui_names_v05 import page
 from test_volunteer_planning_integration_v05 import PERIOD, seed_work, snapshot, sync
-from ui_table_events import table
 
 
 def test_configured_path_survives_process_restart_and_is_shared():
@@ -43,7 +43,7 @@ def test_configured_path_survives_process_restart_and_is_shared():
     assert sources.load().directory == folder.resolve()
     assert sources.volunteer_persons() == SportlinkRealDataAdapter.read_volunteer_persons(
         (folder / "Leden.csv").read_text(encoding="utf-8-sig"))
-    result = sources.duty_control(as_of=date(2026, 10, 24), source_period="2026-2027")
+    result = sources.duty_control(classification_csv=LEGACY_CLASSIFICATION_CSV, as_of=date(2026, 10, 24), source_period="2026-2027")
     assert result.sources.directory == folder.resolve()
     assert result.dashboard.source.persons[0].person_id == "M1"
     assert load_shift_catalog() == load_shift_catalog(folder)
@@ -77,14 +77,14 @@ def test_open_sources_reports_files_independently_and_does_not_create_database(t
     app = app_at(tmp_path)
     app.button(key="nav-sources").click().run()
     assert not app.exception
-    csv_rows, api_rows = (data.value.set_index("Databron") for data in app.dataframe)
+    csv_rows, api_rows, history_rows = (data.value.set_index("Databron") for data in app.dataframe)
     assert csv_rows.loc["Teams.csv", "Beschikbaarheid"] == "Ontbreekt"
     assert csv_rows.loc["Teams.csv", "Verplicht"] == "Ja"
     assert csv_rows.loc["Commissies.csv", "Beschikbaarheid"] == "Niet leesbaar"
     assert csv_rows.loc["Leden.csv", "Beschikbaarheid"] == "Aanwezig en toegankelijk"
     assert csv_rows.loc["Leden.csv", "Status"] == "Niet geladen"
-    assert csv_rows.loc[HISTORICAL_FILENAME, "Verplicht"] == "Nee"
-    assert csv_rows.loc[HISTORICAL_FILENAME, "Beschikbaarheid"] == "Ontbreekt"
+    assert history_rows.loc[HISTORICAL_FILENAME, "Verplicht"] == "Nee"
+    assert history_rows.loc[HISTORICAL_FILENAME, "Beschikbaarheid"] == "Ontbreekt"
     assert set(api_rows.Status) == {"Niet opgehaald"}
     assert not (tmp_path / "dvk_v05.sqlite").exists()
 
@@ -143,5 +143,5 @@ def test_save_and_navigation_keep_validated_source_and_temporary_work(tmp_path, 
     restarted.button(key="nav-planning").click().run()
     restarted.button(key="resume-planning").click().run()
     assert not restarted.exception and not calls
-    assert table(restarted, "services_editor-").value["Tijdelijk DVK"].sum() == 1
+    assert next(metric.value for metric in restarted.metric if metric.label == "Tijdelijk ingedeeld in DVK") == "1"
     assert snapshot(db) == before

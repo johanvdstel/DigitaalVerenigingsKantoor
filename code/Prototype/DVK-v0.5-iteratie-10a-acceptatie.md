@@ -1,5 +1,7 @@
 # DVK v0.5 — Functionele acceptatie Iteraties 10A, 10A.1 en 10A.2
 
+**Historisch acceptatiebewijs: O5 vervangt sinds 8 december 2026 de afwijkende teamkoppelregel van 10A.1. Zie [actueel contract](DVK-v0.5-teamnaamkoppeling.md).**
+
 **Acceptatiedatum:** 26 november 2026. **Besluit:** alle drie onderdelen functioneel geaccepteerd door CKC. **Integratie:** [draft-PR #73](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/73), doelbranch `prototype-v0.5`, nog **niet gemerged**. Geaccepteerde functionele code `76ca2c4525b68a5ca67c32a37b3bc73e0459aa61`; een afzonderlijke test-only correctie volgde op `600826287bd5c27c0474a98597f3f3da99b8cca5`. Formele documentatie vastgelegd na de lokale functionele acceptatie.
 
 ## Aanleiding en functionele eisen

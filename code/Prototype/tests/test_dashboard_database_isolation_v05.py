@@ -32,7 +32,7 @@ def control_visible(app):
 
 
 @pytest.mark.parametrize('schema', ['missing_table', 'earlier_version_12'])
-def test_inconsistent_current_or_earlier_schema_does_not_block_or_repair(tmp_path, monkeypatch, schema):
+def test_inconsistent_schema_blocks_uncertain_classification_without_repair(tmp_path, monkeypatch, schema):
     path = local_app(tmp_path)
     db_path = tmp_path / 'dvk_v05.sqlite'
     if schema == 'missing_table':
@@ -57,7 +57,9 @@ def test_inconsistent_current_or_earlier_schema_does_not_block_or_repair(tmp_pat
     assert db_path.read_bytes() == before
     app.button(key='nav-control').click().run(timeout=20)
     control_visible(app)
-    assert not app.error
+    assert any('Databronnen' in error.value for error in app.error)
+    assert 'local-duty-control' not in app.session_state
+    assert db_path.read_bytes() == before
     with sqlite3.connect(db_path) as connection:
         assert connection.execute('SELECT MAX(version) FROM schema_version').fetchone() == ((13,) if schema == 'missing_table' else (12,))
         assert not connection.execute("SELECT 1 FROM sqlite_master WHERE name='sportlink_bookings'").fetchone()
@@ -67,12 +69,16 @@ def test_valid_database_preserves_planning_and_no_show_screen(tmp_path):
     path = local_app(tmp_path)
     db_path = tmp_path / 'dvk_v05.sqlite'
     assert SQLiteDatabase(db_path).initialize() == 13
+    from dvk.planning_session import PlanningSessionApplicationService
+    from test_volunteer_planning_integration_v05 import IDENTITY
+    with SQLiteDatabase(db_path).unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
     before = db_path.read_bytes()
     app = AppTest.from_file(str(path))
     app.session_state['dvk-screen'] = 'planning'
     app.run(timeout=20)
     assert not app.error
-    assert any(item.label == 'Diensten' for item in app.metric)
+    assert app.button(key='activate-planning') and not app.metric
     assert not any(item.value == '### No-shows' for item in app.markdown)
     assert db_path.read_bytes() == before
     app.button(key='nav-control').click().run(timeout=20)
@@ -80,21 +86,22 @@ def test_valid_database_preserves_planning_and_no_show_screen(tmp_path):
     assert not app.error
 
 
-def test_five_uploads_render_without_sqlite_or_sportlink_access(tmp_path, monkeypatch):
-    import streamlit as st
+def test_five_exports_render_without_writing_existing_database_or_accessing_sportlink(tmp_path, monkeypatch):
+    from dvk.planning_session import PlanningSessionApplicationService
     from dvk.vrijwilligers_client import SportlinkVrijwilligersClient
+    from test_volunteer_planning_integration_v05 import IDENTITY
 
     files = uploads(tmp_path)
     path = local_app(tmp_path)
-
-    def unavailable(self):
-        raise sqlite3.OperationalError('no such table: sportlink_bookings')
+    db = SQLiteDatabase(tmp_path / 'dvk_v05.sqlite')
+    with db.unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
+    before = db.path.read_bytes()
 
     def forbidden(*args, **kwargs):
-        pytest.fail('Task control must not access SQLite or Sportlink')
+        pytest.fail('Task control must not initialize storage or call Sportlink with an active revision')
 
-    monkeypatch.setattr(SQLiteDatabase, 'initialize', unavailable)
-    monkeypatch.setattr(sqlite3, 'connect', forbidden)
+    monkeypatch.setattr(SQLiteDatabase, 'initialize', forbidden)
     monkeypatch.setattr(SportlinkVrijwilligersClient, 'fetch_rows', forbidden)
     monkeypatch.setattr('dvk.local_csv_sources.read_export_text', lambda dataset, explicit_path=None: files[dataset].decode('utf-8-sig'))
     app = AppTest.from_file(str(path))
@@ -106,7 +113,7 @@ def test_five_uploads_render_without_sqlite_or_sportlink_access(tmp_path, monkey
     assert not app.error
     assert any(item.label == 'Totaal' and item.value == '1' for item in app.metric)
     assert next(item.value for item in app.dataframe if 'Controlestatus' in item.value.columns).iloc[0]['Lid'] == 'Synthetisch lid'
-    assert not (tmp_path / 'dvk_v05.sqlite').exists()
+    assert db.path.read_bytes() == before
 
 
 @pytest.mark.parametrize('failure', [RuntimeError('synthetic programming error'),
@@ -118,6 +125,7 @@ def test_programming_errors_are_not_hidden(tmp_path, monkeypatch, failure):
     app = AppTest.from_file(str(local_app(tmp_path)))
     app.session_state['dvk-screen'] = 'planning'
     app.run(timeout=20)
+    app.button(key="activate-planning").click().run(timeout=20)
     assert len(app.exception) == 1
     assert str(failure) in app.exception[0].message
     assert not app.error

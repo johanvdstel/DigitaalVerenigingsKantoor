@@ -1,5 +1,11 @@
 # DVK v0.5 — Broncontracten voor zeven Sportlink-bronnen
 
+**Geaccepteerde aanvulling Iteratie 11 (8 december 2026):** uitsluitend de expliciet geaccepteerde wijzigingen in [acceptatieverslag §§ Bronnen en configuratie en O1–O8](code/Prototype/DVK-v0.5-iteratie-11-acceptatie.md) zijn normatief; overige conceptonderdelen blijven concept. O5 vervangt wedstrijddag-only koppeling: unieke naam direct, bij dubbele naam expliciete zaterdag/zondag in competitie eerst; beide dagen of geen unieke match bij expliciete dag blijft onopgelost; alleen zonder expliciete dag werkelijke lokale wedstrijddag. Werkelijke wedstrijdtijd blijft leidend. O3 periode-relevante afwijkingen; O4 catalogus leidend, exacte taakcode/datum/begin/einde; O8 externe classificatie enige operationele bron. Geb. dat. extra alias, Geb.dat. eerst. Nieuwe planning of bevestigde periodewisseling laadt beide API's en lokale bronnen; hervatten niet. Exportvervanging expliciet en bytegetrouw, geen automatische bronvernieuwing.
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Status: concept ter functionele verificatie — NIET geaccepteerd.**  
 **Opgesteld:** 9 oktober 2026, reconstructie uit code en geaccepteerde baseline op `prototype-v0.5`.  
 **Doel:** overdraagbare registratie van de *minimumgegevens* die DVK per bron nodig heeft. Geen persoonsgegevens, bronregels, authenticatiegegevens of echte exports in deze repository.

@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.application_services import PlanningApplicationService, ProposalDecisionApplicationService
 from dvk.candidate_context import CandidateContextApplicationService, CandidateSourceError
 from dvk.planning import PlanningPeriod
@@ -69,6 +70,7 @@ def factory(payload, sleeps=None):
 
 def context(data=None, rows=None, *, client_factory=None):
     return CandidateContextApplicationService(IDENTITY).load(
+        classification_csv=LEGACY_CLASSIFICATION_CSV,
         period=PERIOD, source_period='2026-2027', client_id='synthetic',
         exports=exports() if data is None else data,
         client_factory=client_factory or factory(json.dumps(rows or []).encode()))
@@ -229,7 +231,7 @@ def test_duplicate_hours_do_not_choose_a_record():
     assert any(s.code == 'AMBIGUOUS_DUTY_POSITION' for s in result.controls[0].signals)
 
 
-@pytest.mark.parametrize('bad_row', [row(wedstrijddatum='invalid'), row(wedstrijdcode='')])
+@pytest.mark.parametrize('bad_row', [row(wedstrijddatum='invalid'), row(wedstrijdcode='', wedstrijddatum='2026-10-24T16:00:00+0200')])
 def test_invalid_linked_match_data_still_blocks_partial_program_context(bad_row):
     ctx = context(rows=[row(wedstrijddatum='2026-10-24T16:00:00+0200'), bad_row])
     assert ctx.error
@@ -276,6 +278,7 @@ def test_default_paths_use_existing_import_boundary_without_real_files(monkeypat
         return data[dataset].decode('utf-8-sig')
     monkeypatch.setattr('dvk.local_csv_sources.read_export_text', read)
     ctx = CandidateContextApplicationService(IDENTITY).load(
+        classification_csv=LEGACY_CLASSIFICATION_CSV,
         period=PERIOD, source_period='2026-2027', client_id='synthetic', client_factory=factory(b'[]'))
     assert set(observed) == set(data)
     assert propose(ctx).planned
@@ -352,6 +355,7 @@ def test_no_extra_program_count_or_period_completeness_gate():
 def test_invalid_season_is_an_explicit_source_error():
     with pytest.raises(CandidateSourceError, match='seizoen'):
         CandidateContextApplicationService(IDENTITY).load(
+            classification_csv=LEGACY_CLASSIFICATION_CSV,
             period=PERIOD, source_period='', client_id='synthetic', exports=exports())
 
 
@@ -460,7 +464,8 @@ def test_tuesday_friendly_and_unknown_team_are_omitted_with_diagnostics(include_
     status = next(r for r in planning_source_rows(context=ctx) if r['Databron'] == 'Sportlink Programma')
     assert status['Status'] == 'Technisch geslaagd'
     assert status['Bruikbaarheid'] == 'Beschikbaar met waarschuwingen'
-    assert '2 wedstrijden zijn niet meegenomen' in status['Toelichting']
+    assert '1 wedstrijd is niet meegenomen' in status['Toelichting']
+    assert diagnostic.description.startswith('Buiten de actuele roosterperiode.')
     assert f'Gekoppelde operationele wedstrijden: {len(linked)}.' in status['Toelichting']
     assert 'geen operationele wedstrijden aangeleverd' not in status['Toelichting']
 

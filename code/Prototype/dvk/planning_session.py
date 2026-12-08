@@ -57,23 +57,65 @@ class PlanningSessionApplicationService:
         self.uow, self.identity = uow, identity
 
     def catalog(self):
-        """The session owns its loaded configuration, without versions or comparisons."""
+        """Resolve the session snapshot before the accepted revision or legacy catalog."""
         Authorizer().require(self.identity, Permission.VIEW_PLANNING)
         session = self.uow.planning_sessions.get()
         if session and session.catalog is not None:
             return session.catalog
+        revision = self.configuration("catalog")
+        if revision:
+            return revision.catalog
         from .shift_catalog import load_shift_catalog
         return load_shift_catalog()
 
-    def reload_catalog(self, period, *, confirmed=False, expected_session_id=None, catalog=None):
+    def configuration(self, kind):
+        Authorizer().require(self.identity, Permission.VIEW_PLANNING)
+        return self.uow.planning_sessions.configuration(kind)
+
+    def require_classifications(self):
+        """Use the accepted revision or initialize it once on an empty installation."""
+        from .planning_configuration import CLASSIFICATION_REQUIRED, read_configuration
+
+        revision = self.configuration("classifications")
+        if revision is not None:
+            return revision
+        if self.current() is not None:
+            raise ValueError(CLASSIFICATION_REQUIRED)
+        self.uow.begin_planning_write()
+        try:
+            revision = self.configuration("classifications")
+            if revision is None:
+                if self.current() is not None:
+                    raise ValueError(CLASSIFICATION_REQUIRED)
+                try:
+                    revision = read_configuration("classifications")
+                except ValueError as exc:
+                    raise ValueError(f"{CLASSIFICATION_REQUIRED} {exc}") from exc
+                self.uow.planning_sessions.save_configuration(revision)
+            self.uow.commit()
+        except BaseException:
+            self.uow.rollback()
+            raise
+        return revision
+
+    def activate_configuration(self, revision, *, confirmed, expected_session_id, expected_revision):
         Authorizer().require(self.identity, Permission.DECIDE_PROPOSAL)
-        from .shift_catalog import load_shift_catalog
-        catalog = load_shift_catalog() if catalog is None else catalog
-        # Validate every concrete boundary before any session/work is removed.
-        catalog.bindings(period)
         if not confirmed:
-            raise ValueError('Bevestig Reload catalog; de huidige sessie en tijdelijke indelingen vervallen.')
-        return self.start(period, confirmed=True, expected_session_id=expected_session_id, catalog=catalog)
+            raise ValueError("Bevestig opnieuw laden van de configuratie.")
+        self.uow.begin_planning_write()
+        try:
+            current = self.uow.planning_sessions.get()
+            accepted = self.uow.planning_sessions.configuration(revision.kind)
+            if ((current.session_id if current else None) != expected_session_id
+                    or accepted != expected_revision):
+                raise ValueError("Planning of configuratie is gewijzigd. Vraag opnieuw laden opnieuw aan.")
+            self._clear()
+            self.uow.planning_sessions.remove()
+            self.uow.planning_sessions.save_configuration(revision)
+            self.uow.commit()
+        except BaseException:
+            self.uow.rollback()
+            raise
 
     def current(self):
         Authorizer().require(self.identity, Permission.VIEW_PLANNING)

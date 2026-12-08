@@ -47,6 +47,7 @@ def _duty(row):
 
 def _source(row):
     return RealDataImportResult(
+        classification_csv=row.get("classification_csv"),
         persons=tuple(Person(**{**p, "parent_names": tuple(p["parent_names"])}) for p in
                       (_dates(item, "birth_date") for item in row["persons"])),
         memberships=tuple(Membership(**_dates(item, "start_date", "end_date")) for item in row["memberships"]),

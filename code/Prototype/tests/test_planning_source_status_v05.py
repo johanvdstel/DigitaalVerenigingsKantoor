@@ -2,6 +2,7 @@
 from dataclasses import replace
 from datetime import datetime
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.historical_backlog import HISTORICAL_FILENAME, unavailable_history
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -58,6 +59,7 @@ def test_missing_regular_source_never_claims_other_files_available():
     import pytest
     with pytest.raises(CandidateSourceError) as error:
         CandidateContextApplicationService(IDENTITY).load(
+            classification_csv=LEGACY_CLASSIFICATION_CSV,
             period=PERIOD, source_period='2026-2027', client_id='synthetic', client_factory=factory(b'[]'))
     rows = indexed(load_error=str(error.value))
     assert rows['Teams.csv']['Status'] == 'Niet beschikbaar'
@@ -70,6 +72,7 @@ def test_local_load_metadata_preserved(monkeypatch):
     monkeypatch.setattr(LocalCsvSourceApplicationService, 'load',
                         lambda self: LoadedLocalExports(exports(), MOMENT, tuple(EXPORT_FILENAMES.values())))
     ctx = CandidateContextApplicationService(IDENTITY).load(
+        classification_csv=LEGACY_CLASSIFICATION_CSV,
         period=PERIOD, source_period='2026-2027', client_id='synthetic', client_factory=factory(b'[]'))
     assert ctx.csv_loaded_at == MOMENT
 
@@ -111,11 +114,11 @@ def test_volunteer_failure_preserves_last_success_time_and_usability():
 def test_ui_shows_complete_table_and_refresh_preserves_planning(operational_page):
     app, _, observed = operational_page
     app.button(key="nav-sources").click().run()
-    csv_rows, api_rows = (table.value for table in app.dataframe)
-    assert csv_rows.Databron.tolist() + api_rows.Databron.tolist() == list(indexed())
+    csv_rows, api_rows, history_rows = (table.value for table in app.dataframe)
+    assert csv_rows.Databron.tolist() + history_rows.Databron.tolist() + api_rows.Databron.tolist() == list(indexed())
     assert api_rows.columns.tolist() == [
         'Databron', 'Type', TIME, 'Status', 'Bruikbaarheid', 'Toelichting']
-    historical_row = csv_rows.set_index('Databron').loc[HISTORICAL_FILENAME]
+    historical_row = history_rows.set_index('Databron').loc[HISTORICAL_FILENAME]
     assert historical_row['Type'] == 'CSV'
     assert historical_row['Verplicht'] == 'Nee'
     assert historical_row['Beschikbaarheid'] == 'Ontbreekt'

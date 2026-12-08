@@ -1,5 +1,11 @@
 # DVK Prototype v0.5 — functioneel contract na Gate 10
 
+**Geaccepteerde aanvulling Iteratie 11 (8 december 2026):** [actueel contract en acceptatie](DVK-v0.5-iteratie-11-acceptatie.md), met name bronlaadgedrag, configuratierevisies, O4 catalogusgestuurde planbaarheid en onbekende bezetting, O7 individuele correcties, O8 externe classificatie. Deze afspraken vervangen afwijkende oudere passages. Sportlink blijft read-only; tijdelijke indelingen zijn geen definitieve Sportlink-feiten.
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Status:** functioneel vastgesteld voor vervolgontwikkeling v0.5  
 **Baseline voor impactanalyse:** `362c6a817ea00a13685a07c13ade71ed14c1eda4`  
 **Scope:** Ledendienst Planning (A/B), Taakplichtcontrole (E) en DVK-portaal/modulaire UI (F)

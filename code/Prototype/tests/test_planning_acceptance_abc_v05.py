@@ -1,10 +1,10 @@
 """A/B/C synthetic acceptance; D/E intentionally make no product changes."""
-from ui_table_events import table, edit
 from dataclasses import replace
 from datetime import date
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.application_services import PlanningApplicationService, ProposalDecisionApplicationService
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -104,7 +104,7 @@ def test_c_local_errors_are_not_published_as_current(fault, monkeypatch):
     else:
         export_path('leden').write_bytes(b'Wrong header\nvalue\n')
     with pytest.raises(ValueError):
-        LocalCsvSourceApplicationService().duty_control(as_of=date(2026,10,24), source_period='2026-2027')
+        LocalCsvSourceApplicationService().duty_control(classification_csv=LEGACY_CLASSIFICATION_CSV, as_of=date(2026,10,24), source_period='2026-2027')
 
 
 def test_c_ui_failed_duty_refresh_removes_previous_dashboard(tmp_path):
@@ -127,10 +127,11 @@ def test_b_ui_rejects_excess_selection_without_writes(operational_page, monkeypa
     ctx=replace(many(),period=app.session_state['candidate-context'].period)
     monkeypatch.setattr(CandidateContextApplicationService,'load',lambda *a,**k:ctx)
     refresh_candidate_sources(app)
-    choices=table(app)
-    assert len(choices.value)==6
-    edit(app, choices, {i: {'Kies': True} for i in range(6)})
-    confirm=next(b for b in app.button if b.label=='Selectie bevestigen')
+    from test_candidate_context_ui_v05 import candidate_checks
+    assert len(candidate_checks(app)) == 6
+    for index in range(6):
+        candidate_checks(app)[index].check().run()
+    confirm = app.button(key='planner-assign')
     assert confirm.disabled
     assert any('meer kandidaten geselecteerd' in w.value for w in app.warning)
     with db.unit_of_work() as uow:
