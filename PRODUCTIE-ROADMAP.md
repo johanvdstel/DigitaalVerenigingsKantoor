@@ -1,5 +1,19 @@
 # DVK — Productieroadmap
 
+**Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 nog draft en ongemerged; E9F documentatie en formele afronding lopen. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
+
+## Actuele vervolgvolgorde (8 december 2026)
+
+E9F documentatie → afzonderlijk merge-akkoord PR #74 → verificatie prototype-v0.5 en CI → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+
+Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
+
+Productieaandachtspunt: circa 2300 oude leden in CKC-export. Onderzoek exportselectie en gevolgen voor historie, taakplicht, huishoudcontext en bronintegriteit; geen wijziging huidige populatieselectie of broncontracten op deze grond.
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Status:** richtinggevend kader, geactualiseerd op 27 oktober 2026 na backlogreview; nog geen goedgekeurd technisch ontwerp of aanbestedings-/hostingbesluit.  
 **Moment:** na functionele acceptatie van prototype v0.5, met architectuurvoorwaarden die nu al meewegen.  
 **Gerelateerd:** [Prototypeplanning](DVK-PROTOTYPE-PLANNING.md) · [Functionele backlog](BACKLOG.md).
