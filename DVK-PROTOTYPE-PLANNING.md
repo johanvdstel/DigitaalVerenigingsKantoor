@@ -1,5 +1,20 @@
 # DVK — Prototypeplanning v0.5
 
+**Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 nog draft en ongemerged; E9F documentatie en formele afronding lopen. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
+
+Iteraties 1–9 en 9A afgerond; 10, 10A–10A.2 en 11 functioneel geaccepteerd. E1–E8 en E9A–E9E afgerond; E9F actueel. [Acceptatieverslag Iteratie 11](code/Prototype/DVK-v0.5-iteratie-11-acceptatie.md).
+
+## Actuele vervolgvolgorde (8 december 2026)
+
+E9F documentatie → afzonderlijk merge-akkoord PR #74 → verificatie prototype-v0.5 en CI → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+
+Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
+
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Actuele stand 26 november 2026:** prototype v0.5 is sinds 9 november integraal functioneel geaccepteerd; Iteraties 10A, 10A.1 en 10A.2 zijn op 26 november lokaal functioneel geaccepteerd. PR #73 bevat de code en testtechnische afronding met groene CI #461, maar is nog draft en ongemerged. Zie de actuele statusaanvulling onderaan; oudere gedateerde statusnotities zijn historische momentopnamen.
 
 **Status:** Iteratie 1 (BL-17/20/21) functioneel geaccepteerd op 29 oktober 2026 via PR #53; Iteratie 2 (BL-03) is lokaal functioneel geaccepteerd op 29 oktober 2026; PR #55 is op 29 oktober 2026 gemerged; Iteratie 3 (BL-23/24) functioneel geaccepteerd op 30 oktober 2026 en PR #56 gemerged. Iteratie 4 (BL-14 incl. voormalig BL-15) functioneel geaccepteerd op 31 oktober 2026; PR #58 gemerged op codecommit `be1cd1d` (mergecommit `267c94779a04`). Integrale v0.5-acceptatie blijft open.
