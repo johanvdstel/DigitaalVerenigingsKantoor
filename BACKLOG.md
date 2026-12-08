@@ -1,12 +1,14 @@
 # DVK — Functionele backlog
 
-**Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 nog draft en ongemerged; E9F documentatie en formele afronding lopen. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
+**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
 
-Iteratie 11 functioneel afgerond; formele afronding open. Zie [acceptatieverslag](code/Prototype/DVK-v0.5-iteratie-11-acceptatie.md). Geen nieuwe functionele backlog voor geaccepteerde presentatiebeperkingen.
+**Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 inmiddels gemerged; E9F en formele afronding voltooid. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
+
+Iteratie 11 functioneel en formeel afgerond. Zie [acceptatieverslag](code/Prototype/DVK-v0.5-iteratie-11-acceptatie.md). Geen nieuwe functionele backlog voor geaccepteerde presentatiebeperkingen.
 
 ## Actuele vervolgvolgorde (8 december 2026)
 
-E9F documentatie → afzonderlijk merge-akkoord PR #74 → verificatie prototype-v0.5 en CI → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+E9F, merge PR #74 en integratie-CI afgerond → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
 
 Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
 
