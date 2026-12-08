@@ -9,6 +9,7 @@ import pytest
 def synthetic_home(tmp_path, monkeypatch):
     from dvk.sportlink_exports import EXPORT_FILENAMES
     from dvk.real_data_import import SportlinkRealDataAdapter
+    from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
     from dvk.programma_client import SportlinkProgrammaClient
     from dvk.programma_team_adapter import CkcProgrammaAdapter
     from dvk.vrijwilligers_client import SportlinkVrijwilligersClient
@@ -17,6 +18,7 @@ def synthetic_home(tmp_path, monkeypatch):
     monkeypatch.setenv("SPORTLINK_CLIENT_ID", "synthetic-test-only")
     folder = home / "Development" / "DVK-Data" / "Sportlink-Exports"
     folder.mkdir(parents=True)
+    (folder / "function_classification.csv").write_text(LEGACY_CLASSIFICATION_CSV, encoding="utf-8")
     for filename in ("shift_definitions.csv", "shift_week_pattern.csv"):
         shutil.copyfile(Path(__file__).parents[1] / "dvk" / "configuration" / filename, folder / filename)
     for dataset, filename in EXPORT_FILENAMES.items():

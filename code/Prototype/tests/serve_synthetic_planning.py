@@ -104,9 +104,11 @@ _probe_outcome='rerun-or-error'
         if "def _render_sources(" in body:
             wrapper += """        if 'candidate-context' not in st.session_state and _probe_run == 1:
             from dvk.candidate_context import CandidateContextApplicationService
+            from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
             from dvk.planning_session import PlanningCandidateSources
             context = CandidateContextApplicationService(IDENTITY).load(
-                period=PERIOD, source_period='2026-2027', client_id='synthetic', exports=_data)
+                period=PERIOD, source_period='2026-2027', client_id='synthetic', exports=_data,
+                classification_csv=LEGACY_CLASSIFICATION_CSV)
             with _db.unit_of_work() as _uow:
                 PlanningSessionApplicationService(_uow, IDENTITY).save_candidate_sources(
                     _session.session_id, PlanningCandidateSources(context))

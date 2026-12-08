@@ -23,8 +23,9 @@ class NewPlanningApplicationService:
         # The session service rejects an existing planning under the write lock.
         # Source collection starts only after this attempt owns the new session.
         with self.database.unit_of_work() as uow:
-            uow.begin_planning_write()
             sessions = PlanningSessionApplicationService(uow, self.identity)
+            sessions.require_classifications()
+            uow.begin_planning_write()
             accepted_catalog = sessions.configuration("catalog")
             if accepted_catalog and catalog != accepted_catalog.catalog:
                 raise ValueError("De dienstencatalogus is gewijzigd. Open de planning opnieuw.")
@@ -40,7 +41,7 @@ class NewPlanningApplicationService:
                 session.session_id, sources, completes_initial_load=True,
             )
 
-    def _load(self, session, catalog, source_period, client_id, progress, classification=None):
+    def _load(self, session, catalog, source_period, client_id, progress, classification):
         local = LocalCsvSourceApplicationService()
         try:
             with export_access(local.directory):
@@ -64,7 +65,7 @@ class NewPlanningApplicationService:
             context = CandidateContextApplicationService(self.identity).load(
                 period=period, source_period=source_period, client_id=client_id,
                 local_sources=local, members_text=members_text,
-                **({"classification_csv": classification.classification_csv} if classification else {}),
+                classification_csv=classification.classification_csv,
                 before_programma=lambda: progress("Wedstrijdprogramma ophalen bij Sportlink…"),
             )
         except CandidateSourceError as exc:

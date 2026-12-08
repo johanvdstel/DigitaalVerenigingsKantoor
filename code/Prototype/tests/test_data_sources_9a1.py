@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.historical_backlog import HISTORICAL_FILENAME
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -42,7 +43,7 @@ def test_configured_path_survives_process_restart_and_is_shared():
     assert sources.load().directory == folder.resolve()
     assert sources.volunteer_persons() == SportlinkRealDataAdapter.read_volunteer_persons(
         (folder / "Leden.csv").read_text(encoding="utf-8-sig"))
-    result = sources.duty_control(as_of=date(2026, 10, 24), source_period="2026-2027")
+    result = sources.duty_control(classification_csv=LEGACY_CLASSIFICATION_CSV, as_of=date(2026, 10, 24), source_period="2026-2027")
     assert result.sources.directory == folder.resolve()
     assert result.dashboard.source.persons[0].person_id == "M1"
     assert load_shift_catalog() == load_shift_catalog(folder)

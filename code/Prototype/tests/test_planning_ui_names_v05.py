@@ -21,7 +21,9 @@ def page(tmp_path, *, automatic=False):
         # Earlier regressions start from a saved session without a volunteer source.
         from dvk.planning_session import PlanningSessionApplicationService
         with db.unit_of_work() as uow:
-            PlanningSessionApplicationService(uow, IDENTITY).start(PERIOD, catalog=load_shift_catalog())
+            sessions = PlanningSessionApplicationService(uow, IDENTITY)
+            sessions.require_classifications()
+            sessions.start(PERIOD, catalog=load_shift_catalog())
     app = AppTest.from_file(str(script), default_timeout=20).run()
     app.button(key="nav-planning").click().run()
     app.button(key="activate-planning" if automatic else "resume-planning").click().run()

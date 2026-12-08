@@ -72,6 +72,32 @@ class PlanningSessionApplicationService:
         Authorizer().require(self.identity, Permission.VIEW_PLANNING)
         return self.uow.planning_sessions.configuration(kind)
 
+    def require_classifications(self):
+        """Use the accepted revision or initialize it once on an empty installation."""
+        from .planning_configuration import CLASSIFICATION_REQUIRED, read_configuration
+
+        revision = self.configuration("classifications")
+        if revision is not None:
+            return revision
+        if self.current() is not None:
+            raise ValueError(CLASSIFICATION_REQUIRED)
+        self.uow.begin_planning_write()
+        try:
+            revision = self.configuration("classifications")
+            if revision is None:
+                if self.current() is not None:
+                    raise ValueError(CLASSIFICATION_REQUIRED)
+                try:
+                    revision = read_configuration("classifications")
+                except ValueError as exc:
+                    raise ValueError(f"{CLASSIFICATION_REQUIRED} {exc}") from exc
+                self.uow.planning_sessions.save_configuration(revision)
+            self.uow.commit()
+        except BaseException:
+            self.uow.rollback()
+            raise
+        return revision
+
     def activate_configuration(self, revision, *, confirmed, expected_session_id, expected_revision):
         Authorizer().require(self.identity, Permission.DECIDE_PROPOSAL)
         if not confirmed:

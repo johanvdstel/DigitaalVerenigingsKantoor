@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .duty_control_selection import select_population
 from .football_participation import is_bond_team_player
-from .function_classification import LEGACY_CLASSIFICATION_CSV
+from .planning_configuration import CLASSIFICATION_REQUIRED
 from .duty_control_presenter import EXPORTS, load_duty_dashboard, present_controls, validate_season
 from .model import DutyQualification, PrototypeCase
 from .no_show import season_id
@@ -116,6 +116,8 @@ class CandidateContextApplicationService:
             source_period = validate_season(source_period)
         except ValueError as exc:
             raise CandidateSourceError(str(exc)) from None
+        if classification_csv is None:
+            raise CandidateSourceError(CLASSIFICATION_REQUIRED)
         csv_loaded_at = source_directory = None
         local_sources = local_sources if local_sources is not None else LocalCsvSourceApplicationService()
         try:
@@ -127,8 +129,7 @@ class CandidateContextApplicationService:
             # Reuse the existing strict CSV boundary and complete household context.
             source = load_duty_dashboard(exports, as_of=period.start,
                                          source_period=source_period, isolate_person_errors=True,
-                                         classification_csv=(LEGACY_CLASSIFICATION_CSV if classification_csv is None
-                                                             else classification_csv)).source
+                                         classification_csv=classification_csv).source
         except (ValueError, OSError) as exc:
             raise CandidateSourceError(
                 "Kandidaatbronnen niet geladen. Controleer de vijf lokale CSV-bestanden, "
@@ -171,6 +172,8 @@ class CandidateContextApplicationService:
         if context.source_period != season_id(service.starts_at.date()).replace("/", "-"):
             raise CandidateSourceError("Het opgegeven CSV-seizoen hoort niet bij deze dienst; controleer de urenexport.")
         source = context.source
+        if source.classification_csv is None:
+            raise CandidateSourceError(CLASSIFICATION_REQUIRED)
         # Orphan rows have no matched person. Keep their diagnostics in the raw
         # context, but do not interpret their CSV row number as a relation code
         # (or a missing code as a fault of every imported person).

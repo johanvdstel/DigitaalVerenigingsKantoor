@@ -70,8 +70,11 @@ class LocalCsvSourceApplicationService:
                        for dataset, filename in EXPORT_FILENAMES.items()}
         return LoadedLocalExports(exports, datetime.now().astimezone(), tuple(EXPORT_FILENAMES.values()), directory)
 
-    def duty_control(self, *, as_of, source_period, classification_csv=None):
+    def duty_control(self, *, as_of, source_period, classification_csv):
         from .duty_control_presenter import load_duty_dashboard
+        from .planning_configuration import CLASSIFICATION_REQUIRED
+        if classification_csv is None:
+            raise ValueError(CLASSIFICATION_REQUIRED)
         sources = self.load()
         return LocalDutyControl(load_duty_dashboard(sources.exports, as_of=as_of,
                                                    source_period=source_period, classification_csv=classification_csv), sources)

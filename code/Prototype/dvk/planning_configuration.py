@@ -2,14 +2,17 @@
 from dataclasses import dataclass
 from datetime import datetime
 from hashlib import sha256
+from importlib.resources import files
 import os
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from .function_classification import FunctionClassifier, LEGACY_CLASSIFICATION_CSV
+from .function_classification import FunctionClassifier
 from .shift_catalog import ShiftCatalog, load_shift_catalog
 from .sportlink_exports import default_export_directory
 
+CLASSIFICATION_REQUIRED = ("Geen geaccepteerde functieclassificatie beschikbaar. "
+                           "Activeer een geldig bestand via Ledendiensten → Databronnen.")
 CLASSIFICATIONS = "function_classification.csv"
 CATALOG_FILES = ("shift_definitions.csv", "shift_week_pattern.csv")
 
@@ -25,7 +28,7 @@ class ConfigurationRevision:
 
 
 def provision_classifications(directory):
-    text = LEGACY_CLASSIFICATION_CSV.rstrip("\n") + "\nfuncties,,Assistenttrainer Sen.,Erkende onbetaalde vrijwilligersfunctie,true,true\n"
+    text = files("dvk").joinpath("configuration", "function_classification_template.csv").read_text(encoding="utf-8")
     FunctionClassifier.from_text(text)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as staged:
         path = Path(staged.name)
@@ -52,7 +55,9 @@ def read_configuration(kind, directory=None):
             raise ValueError("Onbekend configuratiebestand.")
         if original != tuple((folder / name).read_bytes() for name in names):
             raise ValueError("Configuratie is tijdens het lezen gewijzigd.")
+    except FileNotFoundError as exc:
+        raise ValueError("Configuratiebestand ontbreekt.") from exc
     except (OSError, UnicodeError) as exc:
-        raise ValueError("Configuratiebestand ontbreekt of is niet leesbaar.") from exc
+        raise ValueError("Configuratiebestand is niet leesbaar.") from exc
     digest = sha256(b"".join(sha256(data).digest() for data in original)).hexdigest()
     return ConfigurationRevision(kind, str(folder), digest, datetime.now().astimezone(), catalog, text)

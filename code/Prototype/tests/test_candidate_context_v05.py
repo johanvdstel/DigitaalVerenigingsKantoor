@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.application_services import PlanningApplicationService, ProposalDecisionApplicationService
 from dvk.candidate_context import CandidateContextApplicationService, CandidateSourceError
 from dvk.planning import PlanningPeriod
@@ -69,6 +70,7 @@ def factory(payload, sleeps=None):
 
 def context(data=None, rows=None, *, client_factory=None):
     return CandidateContextApplicationService(IDENTITY).load(
+        classification_csv=LEGACY_CLASSIFICATION_CSV,
         period=PERIOD, source_period='2026-2027', client_id='synthetic',
         exports=exports() if data is None else data,
         client_factory=client_factory or factory(json.dumps(rows or []).encode()))
@@ -276,6 +278,7 @@ def test_default_paths_use_existing_import_boundary_without_real_files(monkeypat
         return data[dataset].decode('utf-8-sig')
     monkeypatch.setattr('dvk.local_csv_sources.read_export_text', read)
     ctx = CandidateContextApplicationService(IDENTITY).load(
+        classification_csv=LEGACY_CLASSIFICATION_CSV,
         period=PERIOD, source_period='2026-2027', client_id='synthetic', client_factory=factory(b'[]'))
     assert set(observed) == set(data)
     assert propose(ctx).planned
@@ -352,6 +355,7 @@ def test_no_extra_program_count_or_period_completeness_gate():
 def test_invalid_season_is_an_explicit_source_error():
     with pytest.raises(CandidateSourceError, match='seizoen'):
         CandidateContextApplicationService(IDENTITY).load(
+            classification_csv=LEGACY_CLASSIFICATION_CSV,
             period=PERIOD, source_period='', client_id='synthetic', exports=exports())
 
 

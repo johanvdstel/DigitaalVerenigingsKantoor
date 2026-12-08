@@ -1,12 +1,13 @@
 """BL-04 navigation tests; only temporary databases and synthetic state."""
 from datetime import date, datetime, timedelta
 
-from dvk.planning_session import TZ
+from dvk.planning_session import PlanningSessionApplicationService, TZ
 from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
 from dvk.persistence import SQLiteDatabase
+from test_volunteer_planning_integration_v05 import IDENTITY
 
 APP = Path(__file__).parents[1] / 'streamlit_app.py'
 
@@ -44,7 +45,8 @@ def test_home_default_and_honest_module_statuses(tmp_path, monkeypatch):
 
 def test_available_screens_and_roundtrip_leave_database_unchanged(tmp_path):
     db = tmp_path / 'dvk_v05.sqlite'
-    SQLiteDatabase(db).initialize()
+    with SQLiteDatabase(db).unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
     before = db.read_bytes()
     app = app_at(tmp_path)
     for _ in range(2):

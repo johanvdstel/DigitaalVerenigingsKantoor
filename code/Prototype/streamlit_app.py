@@ -25,6 +25,7 @@ from dvk.persistence import SQLiteDatabase
 from dvk.persistence.schema_validation import SchemaValidationError
 from dvk.planning_diagnostics import trace_planning
 from dvk.planning import PlanningPeriod
+from dvk.planning_configuration import CLASSIFICATION_REQUIRED
 from dvk.planning_session import PlanningCandidateSources, PlanningSessionApplicationService
 from dvk.proposals import match_for_assessment
 from dvk.planner_presenter import period_capacity, roster_sort_key, sorted_roster
@@ -202,6 +203,13 @@ def _render_planning():
             _restore_candidate_sources(sessions, active_session.session_id)
     if not active_session or st.session_state.get("planning-resumed") != active_session.session_id:
         st.subheader("Ledendienst Planning")
+        if active_session is None:
+            try:
+                with database.unit_of_work(migrate_schema=False) as uow:
+                    PlanningSessionApplicationService(uow, identity).require_classifications()
+            except ValueError as exc:
+                st.error(str(exc))
+                return
         _planning_entry(database, identity, active_session)
         return
     period = active_session.period
@@ -866,14 +874,18 @@ def _render_candidate_refresh(database, identity, session):
         context = error = None
         with database.unit_of_work(migrate_schema=False) as uow:
             revision = PlanningSessionApplicationService(uow, identity).configuration("classifications")
+        if revision is None:
+            st.error(CLASSIFICATION_REQUIRED)
+            return
         classification = (current_context.source.classification_csv if current_context
-                          else revision.classification_csv if revision else None)
+                          and current_context.source.classification_csv is not None
+                          else revision.classification_csv)
         try:
             with st.spinner("Lokale CSV-bronnen en wedstrijdprogramma laden…"):
                 context = CandidateContextApplicationService(identity).load(
                     period=period, source_period=source_period,
                     client_id=_sportlink_client_id,
-                    **({"classification_csv": classification} if classification is not None else {}))
+                    classification_csv=classification)
         except CandidateSourceError as exc:
             error = str(exc)
         sources = PlanningCandidateSources(context, error, st.session_state.get("initial-volunteer-error"))
@@ -901,12 +913,24 @@ def _render_configuration_reload(database, identity, session, directory, revisio
         pending_key = f"{key}-reload-request"
         with st.expander(label):
             st.caption("Bestandslocatie · " + ", ".join(str(directory / name) for name in names))
-            st.caption(f"Laatst ingelezen · {accepted.loaded_at:%d-%m-%Y %H:%M}" if accepted else
-                       "Laatst ingelezen via configuratiebeheer · onbekend")
+            missing = tuple(name for name in names if not (directory / name).is_file())
+            st.caption("Extern bestand niet beschikbaar · " + ", ".join(missing) if missing else
+                       "Extern bestand beschikbaar · inhoud wordt gevalideerd bij het laden")
+            if accepted:
+                st.caption(f"Geaccepteerde revisie · {accepted.digest[:12]} · {accepted.directory}")
+                st.caption(f"Actief sinds · {accepted.loaded_at:%d-%m-%Y %H:%M}")
+            elif kind == "catalog" and session and session.catalog is not None:
+                st.caption("In gebruik · opgeslagen dienstencatalogus van de actieve planning")
+            elif kind == "catalog":
+                st.caption("De externe dienstencatalogus wordt gevalideerd bij de start van een planning.")
+            elif session:
+                st.caption("Geen geaccepteerde revisie · een bewaarde planning behoudt haar opgeslagen context.")
+            else:
+                st.caption("Geen geaccepteerde revisie · eerste activatie bij openen van Planning of Taakplichtcontrole.")
             if kind == "classifications" and not (directory / CLASSIFICATIONS).is_file():
                 st.warning("Extern bestand ontbreekt." + (
                     " De laatst geaccepteerde revisie blijft in gebruik." if accepted else
-                    " De bestaande pakketclassificaties blijven gelden tot bevestigde ingebruikname."))
+                    " Maak het initiële externe bestand beschikbaar om functieclassificaties te activeren."))
                 if st.button("Initieel classificatiebestand beschikbaar stellen", key="provision-classifications"):
                     try:
                         provision_classifications(directory)
@@ -930,6 +954,7 @@ def _render_configuration_reload(database, identity, session, directory, revisio
                     st.session_state.pop(pending_key, None)
                     st.warning("Planning, configuratie of map gewijzigd. Vraag opnieuw laden opnieuw aan.")
                     continue
+                st.caption("Extern bestand gevalideerd voor deze laadactie.")
                 if session:
                     st.warning("De huidige planning en alle tijdelijke indelingen vervallen definitief. "
                                "Start daarna zelf een nieuwe planning wanneer u daar klaar voor bent.")
@@ -1470,7 +1495,6 @@ def _render_duty_control():
     st.caption(export_location_hint(EXPORTS))
     control_filter = st.radio("Toon taakplichtcontrole", tuple(FILTERS), horizontal=True, key="duty-control-filter")
     refresh = st.button("Brongegevens vernieuwen", key="refresh-duty-sources")
-    load_key = (control_as_of, control_period)
     try:
         validated_period = validate_season(control_period)
     except ValueError as exc:
@@ -1479,24 +1503,25 @@ def _render_duty_control():
         st.session_state.pop("duty-load-key", None)
         st.error(str(exc))
     if validated_period is not None:
+        try:
+            database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
+            with database.unit_of_work(migrate_schema=not database.path.exists()) as uow:
+                revision = PlanningSessionApplicationService(uow, _planner_identity()).require_classifications()
+        except (ValueError, sqlite3.DatabaseError) as exc:
+            st.session_state.pop("local-duty-control", None)
+            st.session_state.pop("duty-load-key", None)
+            st.error(str(exc) if isinstance(exc, ValueError) else CLASSIFICATION_REQUIRED)
+            return
+
+        load_key = (control_as_of, control_period, revision.digest)
         if refresh or st.session_state.get("duty-load-key") != load_key:
             st.session_state["duty-load-key"] = load_key
             st.session_state.pop("local-duty-control", None)
             st.session_state.pop("duty-load-error", None)
             try:
-                database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
-                revision = None
-                if database.path.is_file():
-                    try:
-                        with database.unit_of_work(migrate_schema=False) as uow:
-                            revision = PlanningSessionApplicationService(
-                                uow, _planner_identity(),
-                            ).configuration("classifications")
-                    except (sqlite3.DatabaseError, SchemaValidationError):
-                        st.warning("Geaccepteerde classificaties niet toegankelijk. De controle gebruikt de pakketclassificaties.")
                 st.session_state["local-duty-control"] = LocalCsvSourceApplicationService().duty_control(
                     as_of=control_as_of, source_period=validated_period,
-                    **({"classification_csv": revision.classification_csv} if revision else {}),
+                    classification_csv=revision.classification_csv,
                 )
             except ValueError as exc:
                 st.session_state["duty-load-error"] = str(exc)

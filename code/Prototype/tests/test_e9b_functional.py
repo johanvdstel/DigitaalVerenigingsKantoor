@@ -99,6 +99,7 @@ def test_planner_and_explicit_refresh_call_boundaries(sources, tmp_path, monkeyp
 @pytest.mark.parametrize("kind", ["catalog", "classifications"])
 def test_configuration_cancel_stale_validation_and_restart(sources, tmp_path, kind):
     folder, calls = sources
+    (folder / CLASSIFICATIONS).unlink()
     provision_classifications(folder)
     with pytest.raises(FileExistsError):
         provision_classifications(folder)

@@ -4,6 +4,7 @@ from datetime import date
 
 import pytest
 
+from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
 from dvk.application_services import PlanningApplicationService, ProposalDecisionApplicationService
 from dvk.candidate_context import CandidateContextApplicationService
 from dvk.local_csv_sources import LocalCsvSourceApplicationService
@@ -103,7 +104,7 @@ def test_c_local_errors_are_not_published_as_current(fault, monkeypatch):
     else:
         export_path('leden').write_bytes(b'Wrong header\nvalue\n')
     with pytest.raises(ValueError):
-        LocalCsvSourceApplicationService().duty_control(as_of=date(2026,10,24), source_period='2026-2027')
+        LocalCsvSourceApplicationService().duty_control(classification_csv=LEGACY_CLASSIFICATION_CSV, as_of=date(2026,10,24), source_period='2026-2027')
 
 
 def test_c_ui_failed_duty_refresh_removes_previous_dashboard(tmp_path):
