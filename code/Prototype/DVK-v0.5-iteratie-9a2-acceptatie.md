@@ -1,5 +1,7 @@
 # DVK v0.5 — Functionele acceptatie Iteratie 9A.2
 
+**Historisch acceptatiebewijs: sinds Iteratie 11 is de standaardperiode de eerstvolgende kalenderweek, maandag–zondag. Zie [acceptatie Iteratie 11](DVK-v0.5-iteratie-11-acceptatie.md).**
+
 **Datum:** 7 november 2026  
 **Status:** functioneel geaccepteerd; draft-PR #69 open, niet gemerged bij vastlegging  
 **PR:** https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/69  
