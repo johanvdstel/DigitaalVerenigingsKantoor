@@ -1,5 +1,11 @@
 # v0.5 stap 2 ronde 1 — functies en commissies
 
+**Historische implementatieronde. Actuele operationele afspraak O8 (8 december 2026):** externe function_classification.csv is enige gezaghebbende classificatie; ingebouwde classificatie uitsluitend historische regressies. Template alleen op verzoek bij ontbreken, nooit overschrijven. Eerste geldige externe revisie automatisch bij Planner of Taakplichtcontrole zonder bestaande planning/revisie, zonder API-aanroep; ongeldige/ontbrekende bron blokkeert zonder bruikbare revisie. Bestaande revisie/snapshot leidend tot expliciete activering; geen stille herclassificatie. [Volledig O8-contract](DVK-v0.5-iteratie-11-acceptatie.md).
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 Deze ronde implementeert de door CKC goedgekeurde classificatie als afzonderlijke afleiding. De bestaande `duty.py`, `DutyPolicy`, ledendienstuitkomsten en historische fixtures zijn niet gewijzigd. Ronde 2 en functionele acceptatie blijven afzonderlijke stappen.
 
 ## Baseline en broncontrole
