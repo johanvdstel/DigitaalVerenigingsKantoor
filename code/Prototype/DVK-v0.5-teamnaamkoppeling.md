@@ -1,5 +1,11 @@
 # DVK v0.5 — Teamnaamkoppeling Teams ↔ Programma
 
+**Actueel geaccepteerd contract O5 — 8 december 2026:** unieke officiële naam direct na bestaande Rijnmond Cup-normalisatie. Bij gelijknamige teams eerst expliciete zaterdag/zondag in competitieomschrijving: alleen exact één passende identiteit koppelen; beide dagen of geen unieke match bij expliciete dag blijft onopgelost zonder fallback. Alleen zonder expliciete dag werkelijke lokale wedstrijddag gebruiken. CKC 2 / Algemeen/Zaterdag en 2 / Algemeen/Zondag behouden. Competitie bepaalt identiteit, nooit feitelijke wedstrijdtijd. Geen gok; diagnostiek behouden. O3: periode-relevante afwijkingen beïnvloeden planning; overige raadpleegbaar, technische fouten en onbetrouwbare datums niet zonder meer negeren. [Acceptatie O5](DVK-v0.5-iteratie-11-acceptatie.md). Onderstaande regels van 26 november zijn historisch en vervangen waar afwijkend.
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Actueel geaccepteerd contract — Iteraties 10A.1/10A.2 (26 november 2026):** zie de actuele regels hieronder; de beschrijving van PR #41 verderop is een historische momentopname en geldt niet meer waar deze afwijkt. De integrale prototype-v0.5-acceptatie dateert van 9 november 2026. [PR #73](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/73) is lokaal functioneel geaccepteerd, CI #461 groen en nog niet gemerged.
 
 ## Actuele teamkoppeling en afhandeling (26 november 2026)
