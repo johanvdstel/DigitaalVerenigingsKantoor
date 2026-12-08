@@ -148,9 +148,9 @@ Werk voor een gecontroleerde iteratie op de daarvoor aangewezen werkbranch vanaf
 
 Voor v0.5 geldt, totdat anders besloten:
 
-- `main` = functioneel geaccepteerde v0.4-baseline;
-- `prototype-v0.5` = integratiebranch voor v0.5;
-- PR #5 naar `main` blijft draft tot integrale functionele acceptatie van v0.5;
+- `main` = v0.4 tot de expliciet goedgekeurde release via PR #5; daarna de functioneel geaccepteerde v0.5-releasebaseline;
+- `prototype-v0.5` = integratiebranch voor v0.5, behouden tot een afzonderlijk consolidatiebesluit;
+- PR #5 naar `main` mag pas worden gemerged na expliciet release-akkoord en groene release-CI; integrale functionele acceptatie is reeds bereikt;
 - Codex-iteraties gebruiken een afzonderlijke werkbranch en worden via een kleine PR naar `prototype-v0.5` aangeboden.
 
 Codex mag een werkbranch maken, committen, pushen en een PR openen wanneer de iteratieopdracht dat toestaat. Codex merge't niet zelfstandig naar `prototype-v0.5` of `main`.
