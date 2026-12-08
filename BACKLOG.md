@@ -1,5 +1,20 @@
 # DVK — Functionele backlog
 
+**Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 nog draft en ongemerged; E9F documentatie en formele afronding lopen. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
+
+Iteratie 11 functioneel afgerond; formele afronding open. Zie [acceptatieverslag](code/Prototype/DVK-v0.5-iteratie-11-acceptatie.md). Geen nieuwe functionele backlog voor geaccepteerde presentatiebeperkingen.
+
+## Actuele vervolgvolgorde (8 december 2026)
+
+E9F documentatie → afzonderlijk merge-akkoord PR #74 → verificatie prototype-v0.5 en CI → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+
+Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
+
+
+---
+
+**Historische documentatie / eerdere stand (geldt waar niet vervangen):**
+
 **Actuele stand 26 november 2026:** prototype v0.5 is sinds 9 november integraal functioneel geaccepteerd; Iteraties 10A, 10A.1 en 10A.2 zijn op 26 november lokaal functioneel geaccepteerd. PR #73 bevat de code en testtechnische afronding met groene CI #461, maar is nog draft en ongemerged. Zie de actuele statusaanvulling onderaan; oudere gedateerde statusnotities zijn historische momentopnamen.
 
 **Status:** BL-19 functioneel geaccepteerd op 2 november 2026 (PR #61 open, niet gemerged); BL-14 (incl. voormalig BL-15) functioneel geaccepteerd op 31 oktober 2026, codecommit `be1cd1d` via gemergede PR #58; BL-17, BL-20, BL-21 en BL-03 functioneel geaccepteerd op 29 oktober 2026 (respectievelijk PR #53 en PR #55); BL-23 en BL-24 functioneel geaccepteerd op 30 oktober 2026 en via PR #56 gemerged; overige besluiten uit de integrale backlogreview blijven gelden. Integrale acceptatie prototype v0.5 blijft open  
