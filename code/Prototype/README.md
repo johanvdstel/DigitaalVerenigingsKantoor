@@ -1,6 +1,8 @@
 # DVK Prototype v0.4 — functioneel geaccepteerde baseline
 
-**Actuele v0.5-stand:** Iteratie 11 integraal functioneel geaccepteerd op 8 december 2026; PR #74 nog ongemerged. Zie [actueel acceptatie- en werkingscontract](DVK-v0.5-iteratie-11-acceptatie.md). Onderstaande v0.4-beschrijving is historisch. Planner Dashboard, Databronnen en No-showmanagement zijn afzonderlijke functies; standaard nieuwe planning eerstvolgende kalenderweek. Externe configuratierevisies en opgeslagen broncontext zijn leidend.
+**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
+
+**Actuele v0.5-stand:** Iteratie 11 integraal functioneel geaccepteerd op 8 december 2026; PR #74 gemerged. Zie [actueel acceptatie- en werkingscontract](DVK-v0.5-iteratie-11-acceptatie.md). Onderstaande v0.4-beschrijving is historisch. Planner Dashboard, Databronnen en No-showmanagement zijn afzonderlijke functies; standaard nieuwe planning eerstvolgende kalenderweek. Externe configuratierevisies en opgeslagen broncontext zijn leidend.
 
 ---
 
