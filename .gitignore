@@ -17,3 +17,29 @@ Overzicht per periode *.csv
 
 # Local Sportlink API credentials.
 sportlink.env
+
+# Local databases and SQLite sidecars in any checkout directory.
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
+*.db-wal
+*.db-shm
+*.db-journal
+
+# Local settings and operational copies outside the packaged configuration.
+.env
+.env.*
+!.env.example
+/.config/dvk/settings.json
+/function_classification.csv
+/shift_definitions.csv
+/shift_week_pattern.csv
+/code/Prototype/function_classification.csv
+/code/Prototype/shift_definitions.csv
+/code/Prototype/shift_week_pattern.csv

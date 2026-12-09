@@ -1,12 +1,33 @@
 # DVK — Productieroadmap
 
-**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
+## Actuele koers
+
+Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
+
+### Hosting en architectuurbesluit
+
+CKC werkt aan een publieke website in een eigen beheerde hostingomgeving. Het voornemen is DVK daar later onder te brengen als afzonderlijke beveiligde interne applicatie. Ontwerp de scheiding van toegang, gegevens, geheimen, beheer en netwerkbereikbaarheid tussen website en DVK. De publieke website biedt geen toegang tot interne DVK-gegevens. De voorbereide technische uitvraag levert input voor architectuurkeuzes. Antwoorden van de hostingpartner zijn geen voorwaarde voor afronding van de consolidatie.
+
+Hostingtechnologie, databasearchitectuur, IAM-oplossing, containertechnologie en RPA-uitvoeromgeving zijn nog open. Voorbeelden verderop zijn onderzoekskandidaten.
+
+| Productievoorwaarde | Te leveren bewijs |
+|---|---|
+| IAM | Persoonlijke accounts, rollen, authenticatie, uitgifte en intrekking. Toets toegestane en geweigerde toegang. |
+| Gegevensbescherming en AVG | Gegevensstromen en verantwoordelijkheden, grondslag, minimale toegang, bewaartermijnen, passende verwerkersafspraken en beoordeling van DPIA-behoefte. |
+| Geheimenbeheer | Beveiligde opslag, beperkte toegang, rotatie en procedure bij blootstelling. |
+| Auditregistratie | Herleidbare besluiten en mutaties, beperkte toegang tot auditgegevens en afgesproken bewaartermijnen. |
+| Back-up en herstel | Aangewezen eigenaar, hersteldoelen en aantoonbare restoreproef. |
+| Operationeel beheer | Monitoring, signalering, incidentafhandeling, beheer van releases en duidelijke support- en overdrachtsafspraken. |
+
+De Windows-pilot betreft de bestaande planner en gaat vooraf aan BL-13a. BL-13b is de begeleide RPA-pilot. Productiegereedheid en een afzonderlijk akkoord gaan vooraf aan beheerde BL-13c-uitvoering. Toekomstige Sportlink-mutaties vereisen menselijke goedkeuring van de indelingen én een afzonderlijke uitvoerbevestiging. Na uitvoering loopt terugdraaien via bestaande Sportlink-functionaliteit.
+
+**Geldende release:** [DVK Prototype v0.5.0](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/releases/tag/v0.5.0) is functioneel geaccepteerd. De tag wijst naar `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Nieuwe werkzaamheden vertrekken vanaf gecontroleerd `main`.
 
 **Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 inmiddels gemerged; E9F en formele afronding voltooid. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
 
 ## Actuele vervolgvolgorde (8 december 2026)
 
-E9F, merge PR #74 en integratie-CI afgerond → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
 
 Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
 
@@ -36,7 +57,8 @@ Het prototype bewijst functionele bruikbaarheid. De **productiefase** maakt DVK 
 | Duurzame database | Relationele database (bijv. PostgreSQL als kandidaat), schema-/datamigraties, transacties, toegangsbeheer, back-ups, herstel en bewaarbeleid. Geen productieafhankelijkheid van lokale prototype-SQLite. | Migratieproef, integriteit, back-up/restore-test |
 | Veilige importfunctionaliteit | Beheerde Sportlink API-import en veilige handmatige Excel/CSV-import waar nodig; uploadbeperkingen, schema-/bestandsvalidatie, duplicaatdetectie, bronherkomst, peildatum, staging, expliciete bevestiging en veilige foutafhandeling. | Test met synthetische en gecontroleerde CKC-data, rollback-/foutscenario's |
 | API-koppelingen | Vrijwilligers en Programma met veilige authenticatie, secretsbeheer, retries/rate limits, time-outs, bronstatus en monitoring. Behoud Sportlink als bronhouder; schrijfbevoegdheden alleen na apart besluit. | Contract-, integratie- en storingsproeven |
-| RPA-uitvoer Ledendiensten (BL-13) | Afzonderlijke browseruitvoer van menselijk goedgekeurde indelingen; Playwright + Python als kandidaat. Veilige sessies/rechten, unieke bronidentificatie, controle op gewijzigde bezetting, voorkomen dubbele invoer, teruglezen, herstel en onderhoud bij schermwijzigingen. Eerst lokale proef en pilot; geen v0.5-writeback. | Positieve BL-13a/b-acceptatie; uitvoer- en herstelproef; eigenaar en handmatige terugvalprocedure |\n| Identity management | Persoonlijke gebruikersaccounts; passende authenticatie, MFA voor bevoegde rollen, accountuitgifte, intrekking en herstel; eventueel federatie/SSO onderzoeken. | In-/uitdienst- en toegangsproeven |
+| RPA-uitvoer Ledendiensten (BL-13) | Afzonderlijke browseruitvoer van menselijk goedgekeurde indelingen; Playwright + Python als kandidaat. Veilige sessies/rechten, unieke bronidentificatie, controle op gewijzigde bezetting, voorkomen dubbele invoer, teruglezen, herstel en onderhoud bij schermwijzigingen. Eerst lokale proef en pilot; geen v0.5-writeback. | Positieve BL-13a/b-acceptatie; uitvoer- en herstelproef; eigenaar en handmatige terugvalprocedure |
+| Identity management | Persoonlijke gebruikersaccounts; passende authenticatie, MFA voor bevoegde rollen, accountuitgifte, intrekking en herstel; eventueel federatie/SSO onderzoeken. | In-/uitdienst- en toegangsproeven |
 | Autorisatie | Rollen en rechten per module en handeling, least privilege, server-side afdwinging, functiescheiding voor gevoelige beslissingen. | Autorisatiematrix en negatieve toegangsproeven |
 | Security en privacy | Versleuteling onderweg en waar passend in opslag, secretsbeheer, kwetsbaarhedenbeheer, logging zonder onnodige persoonsgegevens, AVG-grondslag, dataminimalisatie, bewaartermijnen en verwerkersafspraken. DPIA-behoefte beoordelen. | Securityreview, privacybeoordeling, pentest/gerichte beveiligingstests |
 | Audit en beheer | Herleidbare mutaties en plannerbeslissingen, auditretentie, monitoring/alarmering, incidentrespons, patchbeheer en gecontroleerde releases. | Auditproef, incident- en beheerprocedures |

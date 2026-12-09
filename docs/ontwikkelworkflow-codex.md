@@ -31,7 +31,7 @@ Johan / CKC acceptatie
 merge naar integratiebranch
 ```
 
-Voor v0.5 is `main` de functioneel geaccepteerde v0.4-baseline en `prototype-v0.5` de integratiebranch. PR #5 van `prototype-v0.5` naar `main` blijft draft totdat v0.5 integraal functioneel is geaccepteerd.
+`main` is de enige permanente branch en het gecontroleerde vertrekpunt. v0.5.0 is vrijgegeven op tag `v0.5.0`. Werk via tijdelijke branches en PR’s naar `main`. Verwijder de werkbranch na acceptatie en expliciet goedgekeurde merge, automatisch waar beschikbaar. Releases krijgen een versietag. De repository is openbaar. Houd operationele gegevens en geheimen buiten Git en meld een mogelijke blootstelling via de afgesproken besloten route.
 
 ## 3. Branch- en PR-procedure
 
@@ -51,7 +51,7 @@ De iteratieopdracht noemt altijd:
 
 Codex controleert startbranch en startcommit vóór uitvoering. Bij afwijking stopt de iteratie.
 
-Codex mag, wanneer de opdracht dat toestaat, de werkbranch maken, committen, pushen en een PR naar `prototype-v0.5` openen. Codex merge't niet zelfstandig. Een merge volgt pas na review en expliciete menselijke acceptatie.
+Codex mag, wanneer de opdracht dat toestaat, de werkbranch maken, committen, pushen en een PR naar `main` openen. Codex merge't niet zelfstandig. Een merge volgt pas na review en expliciete menselijke acceptatie.
 
 ## 4. Testprocedure
 
@@ -172,7 +172,7 @@ Codex mag de repository breed lezen om afhankelijkheden te begrijpen. De wijzigi
 - **Johan / CKC akkoord:** iteratie mag in de v0.5-integratiebaseline worden opgenomen.
 - **v0.5 geaccepteerd:** pas na alle vereiste gates, regressies en integrale functionele acceptatie kan PR #5 naar `main`.
 
-Een merge van één Codex-iteratie naar `prototype-v0.5` betekent dus niet automatisch dat een volledige gate of v0.5 functioneel is geaccepteerd.
+Functionele acceptatie en het merge-akkoord gelden voor de concreet beoordeelde wijziging en commit.
 
 ## 8. Eerste gecontroleerde Codex-iteratie
 

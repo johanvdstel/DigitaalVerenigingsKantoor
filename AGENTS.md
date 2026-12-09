@@ -146,14 +146,9 @@ Werk nooit rechtstreeks op `main`.
 
 Werk voor een gecontroleerde iteratie op de daarvoor aangewezen werkbranch vanaf de expliciet opgegeven baselinecommit.
 
-Voor v0.5 geldt, totdat anders besloten:
+`main` is de enige permanente branch en het vertrekpunt voor nieuwe werkzaamheden. De release v0.5.0 is vastgelegd op tag `v0.5.0` en commit `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Werk vanaf het gecontroleerde `main` op één tijdelijke branch per afgebakende opdracht. Verwijder tijdelijke branches na acceptatie en merge volgens de overeengekomen procedure. Leg releases vast met versietags.
 
-- `main` = v0.4 tot de expliciet goedgekeurde release via PR #5; daarna de functioneel geaccepteerde v0.5-releasebaseline;
-- `prototype-v0.5` = integratiebranch voor v0.5, behouden tot een afzonderlijk consolidatiebesluit;
-- PR #5 naar `main` mag pas worden gemerged na expliciet release-akkoord en groene release-CI; integrale functionele acceptatie is reeds bereikt;
-- Codex-iteraties gebruiken een afzonderlijke werkbranch en worden via een kleine PR naar `prototype-v0.5` aangeboden.
-
-Codex mag een werkbranch maken, committen, pushen en een PR openen wanneer de iteratieopdracht dat toestaat. Codex merge't niet zelfstandig naar `prototype-v0.5` of `main`.
+Codex mag een werkbranch maken, committen, pushen en een PR openen wanneer de iteratieopdracht dat toestaat. Codex merget uitsluitend na expliciete toestemming voor de concrete PR en commit.
 
 Een groene CI-run is noodzakelijk maar niet voldoende voor acceptatie.
 
