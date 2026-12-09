@@ -1,6 +1,17 @@
 # Digitaal Verenigingskantoor
 
-**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
+## Wegwijzer
+
+- **Dagelijks plannen:** [Gebruikershandleiding Ledendiensten](docs/gebruikershandleiding-ledendiensten.md).
+- **Taakplicht en kandidaten begrijpen:** [CKC-beleidsregelindex](docs/DVK-v0.5-CKC-beleidsregelindex-Ledendiensten.md).
+- **Geldende afspraken:** [Functioneel contract](code/Prototype/FUNCTIONEEL-CONTRACT-v0.5-vervolg.md) en [broncontracten](DVK-BRONCONTRACTEN-v0.5.md).
+- **Installatie, ontwikkeling en tests:** [Prototypehandleiding](code/Prototype/README.md) en [ontwikkelworkflow](docs/ontwikkelworkflow-codex.md).
+- **Projectvervolg:** [Backlog](BACKLOG.md), [prototypeplanning](DVK-PROTOTYPE-PLANNING.md) en [productieroadmap](PRODUCTIE-ROADMAP.md).
+- **Besluiten en acceptatiebewijs:** [Historische documentatie](docs/historische-documentatie.md).
+
+De repository blijft tijdens prototype en ontwikkeling bewust openbaar. Operationele CKC-bestanden, lokale databases, persoonsgegevens en geheimen blijven buiten Git. Informatieve historische statuspassages hieronder beschrijven de stand op hun eigen datum.
+
+**Geldende release:** [DVK Prototype v0.5.0](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/releases/tag/v0.5.0) is functioneel geaccepteerd. De tag wijst naar `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Nieuwe werkzaamheden vertrekken vanaf gecontroleerd `main`.
 
 **Actuele stand 8 december 2026:** v0.5 integraal geaccepteerd op 9 november; 10A–10A.2 op 26 november; Iteratie 11 Planner Dashboard integraal geaccepteerd op 8 december op codecommit `2d5376d7c223a89e2eac2634d5397debbfc24034`, CI #476 groen. PR #74 inmiddels gemerged; E9F en formele afronding voltooid. Oudere statusnotities zijn historische momentopnamen, geen actuele planning.
 
@@ -8,7 +19,7 @@
 
 ## Actuele vervolgvolgorde (8 december 2026)
 
-E9F, merge PR #74 en integratie-CI afgerond → afzonderlijke release naar main → consolidatie en opschoning → BL-13a haalbaarheid → BL-13b begeleide pilot → BL-13c beheerde productie-invoering.
+Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
 
 Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
 
@@ -17,7 +28,7 @@ Consolidatie omvat branches, repositorystructuur, verouderde code, tests en hist
 
 **Historische documentatie / eerdere stand (geldt waar niet vervangen):**
 
-**Actuele stand 26 november 2026:** prototype v0.5 is sinds 9 november integraal functioneel geaccepteerd; Iteraties 10A, 10A.1 en 10A.2 zijn op 26 november lokaal functioneel geaccepteerd. PR #73 bevat de code en testtechnische afronding met groene CI #461, maar is nog draft en ongemerged. Zie de actuele statusaanvulling onderaan; oudere gedateerde statusnotities zijn historische momentopnamen.
+**Historische stand 26 november 2026:** prototype v0.5 is sinds 9 november integraal functioneel geaccepteerd; Iteraties 10A, 10A.1 en 10A.2 zijn op 26 november lokaal functioneel geaccepteerd. PR #73 bevat de code en testtechnische afronding met groene CI #461, maar is nog draft en ongemerged. Zie de actuele statusaanvulling onderaan; oudere gedateerde statusnotities zijn historische momentopnamen.
 
 Deze repository bevat de functionele modellen, ontwerpen, documentatie en uitvoerbare prototypes voor het **Digitaal Verenigingskantoor (DVK)** van CKC.
 
@@ -30,14 +41,14 @@ DVK ontwikkelt zich van een prototype dat afzonderlijke CKC-cases kan interprete
 | **v0.1** | Concept bewijzen | Minimaal logisch prototype rond concrete CKC-cases: personen, lidmaatschap, rollen/functies, externe systemen en regels. Bewees dat DVK bronfeiten kan combineren en daar betekenisvolle vervolgacties uit kan afleiden. |
 | **v0.2** | Functionele correctheid en robuustheid bewijzen | Consolidatie naar de gezaghebbende C01–C22. Uitzonderingen en randgevallen werden expliciet en vormden een functionele regressiebasis. |
 | **v0.3** | Een echte werkstroom modelleren | Werkstroom **Ledendiensten & Vrijwilligersbeleid**: taakplicht, vrijstellingen, ouders/minderjarigen, gezinslogica, functies, recreanten en verplichte uren. Het onderscheid **bronfeit → afgeleide kwalificatie → beleidsgevolg** werd leidend. v0.3 is functioneel geaccepteerd. |
-| **v0.4** | Werkelijke CKC-bronnen aansluiten | Bron- en integratiecontract voor onder meer Sportlink, Vrijwilligers, Teams, Programma/Wedstrijden, exports en de CKC-dienstencatalogus. Echte bronnen worden aangesloten zonder de DVK-domeinlogica daarvan afhankelijk te maken. v0.4 is de huidige functioneel geaccepteerde releasebaseline op `main`. |
+| **v0.4** | Werkelijke CKC-bronnen aansluiten | Bron- en integratiecontract voor onder meer Sportlink, Vrijwilligers, Teams, Programma/Wedstrijden, exports en de CKC-dienstencatalogus. Echte bronnen worden aangesloten zonder de DVK-domeinlogica daarvan afhankelijk te maken. v0.4 was de functioneel geaccepteerde release vóór v0.5.0. |
 | **v0.5** | De werkstroom operationeel bruikbaar maken | Concrete Ledendienst Planning met diensten, bezetting, kandidaten, wedstrijdconflicten, prioritering, tijdelijke planning, no-shows en gecontroleerde synchronisatie met Sportlink. De mens blijft beslisser; DVK ondersteunt en stelt voor. v0.5 is op 9 november 2026 integraal functioneel geaccepteerd als prototype. Aanvullende Iteraties 10A–10A.2 zijn op 26 november geaccepteerd; PR #73 is nog ongemerged. |
 
 Kort samengevat:
 
 > **v0.1:** concept bewijzen → **v0.2:** functionele correctheid bewijzen → **v0.3:** werkstroom en beleidslogica bewijzen → **v0.4:** echte bronnen aansluiten → **v0.5:** operationeel bruikbaar maken.
 
-## Huidige ontwikkelstatus
+## Historische ontwikkelstatus vóór de release
 
 - `main` bevat de functioneel geaccepteerde **v0.4-releasebaseline**.
 - `prototype-v0.5` is de integratiebranch voor de ontwikkeling van **v0.5**.

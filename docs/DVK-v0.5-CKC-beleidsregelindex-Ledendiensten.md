@@ -1,5 +1,16 @@
 # CKC-beleidsregelindex Ledendiensten — prototype v0.5
 
+## Snel antwoord voor CKC
+
+| Vraag | Antwoord |
+|---|---|
+| Waarom wijkt de verwachte taakplicht af? | DVK rekent de verwachting uit met CKC-regels. Sportlink toont de geregistreerde verplichting. Bij verschil beoordeelt CKC de oorzaak. |
+| Kan iemand met vrijstelling toch kandidaat zijn? | Ja, als Sportlink betrouwbaar positieve taakplicht registreert en de kandidaat aan de andere selectievoorwaarden voldoet. |
+| Wat als iemand tegelijk speelt? | Een relevante eigen wedstrijd kan blokkeren. Alleen een kwalificerende spelersregistratie telt. De jeugd-thuisuitzondering hangt af van team, dag en uitvoerder. |
+| Verandert een tijdelijk voorstel Sportlink? | Een bevestigde tijdelijke indeling telt mee in DVK. Verwerking in Sportlink gebeurt handmatig. |
+
+De [gebruikershandleiding](gebruikershandleiding-ledendiensten.md) volgt de schermen in taakvolgorde. Bij vragen over de norm gelden het [functioneel contract](../code/Prototype/FUNCTIONEEL-CONTRACT-v0.5-vervolg.md) en de [broncontracten](../DVK-BRONCONTRACTEN-v0.5.md).
+
 ## Leeswijzer en gezag
 
 Deze index beschrijft bestaand beleid en uitvoerbare synthetische voorbeelden.
@@ -293,12 +304,12 @@ wedstrijden; transport-/responsfout meldt onbekende context en blokkeert voorste
 
 **Betekenis:** seizoensstart vraagt een actuele beoordeling; uren worden niet
 automatisch overgeboekt. Positieve achterstand uit het vorige seizoen telt alleen
-als tweede rangschikkingscriterium, na actuele E, voor diensten juli–december.
+het hele lopende seizoen mee. De kandidaatgroep gaat voor. Binnen de groep gaat de actuele openstaande taakplicht vóór historisch tekort, met behoud van de 10A-aftrapvoorrang in de zaterdagse jeugd-thuisgroep.
 
 **Brongegevens:** actuele A/B/C/D/E; optionele historische urenexport op relatiecode;
 dienstdatum. De planner borgt het onmiddellijk voorafgaande bronseizoen.
 
-**Voorwaarden en uitzonderingen:** januari–juni telt historie niet mee.
+**Voorwaarden en uitzonderingen:** de vroegere beperking tot juli–december is vervallen.
 Onbekende/onbetrouwbare historie sluit geen kandidaat uit en wordt niet als
 bewezen nul getoond. Negatieve historie geeft geen krediet; actuele uren wijzigen niet.
 
@@ -306,7 +317,7 @@ bewezen nul getoond. Negatieve historie geeft geen krediet; actuele uren wijzige
 nul, negatief, onbekend, ontbrekende bron en buiten de toepassingsmaanden.
 
 **Demonstratie D-11:** twee kandidaten met gelijke actuele E; in juli krijgt
-positieve historische achterstand voorrang. In juni heeft die geen invloed.
+positieve historische achterstand voorrang. Dit geldt ook in juni binnen dezelfde groep en bij gelijke overige voorrangscriteria.
 
 **Implementatie en tests:** [`prioritization.py`](../code/Prototype/dvk/prioritization.py),
 `prioritize_candidates`; [`test_historical_backlog_v05.py`](../code/Prototype/tests/test_historical_backlog_v05.py),
@@ -315,13 +326,13 @@ positieve historische achterstand voorrang. In juni heeft die geen invloed.
 
 ## Operationele selectie en planning — afzonderlijke toepassingen
 
-Deze regels blijven ongewijzigd; zij zijn geen aanvullende taakplichtwaarheid.
+Deze regels verklaren de actuele operationele selectie naast de taakplichtcontrole.
 
 | Regelgroep | Invoer, voorwaarden en uitzondering | Uitkomst en synthetische demonstratie | Implementatie en tests |
 | --- | --- | --- | --- |
 | BL-17 Sportlink-basis | Positieve geregistreerde A, betrouwbare eigen uren, geldige overige bron- en persoonscontext; E>0 voor prioritering | Beleidsvrijstelling sluit niet zelfstandig uit. A=0 en E>0 door een negatieve correctie creëert geen taakplicht | `candidate_context.py`, `prioritization.py`; `test_iteration1_candidates_v05.py::test_positive_open_hours_without_registered_duty_do_not_create_planning_duty` |
 | BL-20 teamspeeldag | Kwalificerende spelerregistraties, dienstweekdag, minimumbezetting; vrijdag geeft geen weekendbeperking | Zondagspeler op zaterdag alleen als herkenbare noodkandidaat bij tekort; selectie begrensd tot minimum. Beide spelerdagen laten beide dagen toe | `team_matchday.py`; `test_iteration1_candidates_v05.py::test_other_day_only_if_other_suitable_candidates_insufficient` en vrijdagtests |
-| Gate 8 wedstrijdcontext | Leeftijd, dienst en teamwedstrijd; bestaand twee-uursvenster en eerste-team/eerste-wedstrijdgedrag | Jeugd/weekend begint uiterlijk 12:30; 12:31 niet geschikt. Thuisoverlap bij jeugd kan ouderuitvoering toestaan | `candidate_selection.py`; `test_gate8_match_decision_tree_v05.py` |
+| Gate 8 wedstrijdcontext | Kwalificerende spelersregistraties, teamcategorie, wedstrijddag en twee-uursvenster | Een relevant conflict kan uitsluiten. Zaterdagochtend heeft de jeugd-thuisgroep eigen voorwaarden. Buiten zaterdag vereist de jeugd-thuisuitzondering ook ouder/verzorger als uitvoerder | `candidate_selection.py`; `test_gate8_match_decision_tree_v05.py` |
 | FR-02–FR-07 tijdelijke planning | Sportlink-bezetting, catalogusnorm, lokale indelingen en expliciete bevestiging | Voorstel alleen schrijft niets; bevestiging telt mee, undo herstelt ruimte; succesvolle sync vervangt tijdelijke planning | `planning_workqueue.py`, `application_services.py`; `test_candidate_context_v05.py::test_actual_proposal_can_be_human_approved_and_undone_without_changing_source` |
 | BL-19/Gate 10 no-show | Feitelijke inroostering of bevestigde handmatige registratie, lokale kalender, dienstaanvang, seizoen en intrekkingen | Nieuwe registratie vandaag−14 t/m vandaag; oudere intrekking blijft mogelijk. Ingetrokken feiten blijven zichtbaar maar tellen niet | `no_show.py`, `NoShowApplicationService`; `test_bl19_no_show_management_v05.py::test_no_new_registration_after_window_but_revocation_remains_available`, `test_gate10a_v05.py` |
 

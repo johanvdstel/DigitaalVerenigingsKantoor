@@ -1,6 +1,8 @@
-# DVK Prototype v0.4 — functioneel geaccepteerde baseline
+# DVK Prototype v0.5.0 — lokale installatie en techniek
 
-**Releasevoorbereiding v0.5 (9 december 2026):** Iteratie 11 formeel afgerond; PR #74 gemerged op `b021c268553f89e7d01b2ec6f1e6a9f189bc0837`, CI #489 groen. PR #5 naar `main` is de afzonderlijke releasepoort; versie 0.5.0, merge pas na expliciet akkoord en groene release-CI. Na merge en groene CI op main volgt de versietag en consolidatie. Geen productieacceptatie of Sportlink-schrijfrechten. Oudere statusvermeldingen hieronder zijn historische momentopnamen.
+Voor dagelijks gebruik: [Gebruikershandleiding Ledendiensten](../../docs/gebruikershandleiding-ledendiensten.md). Voor de afzonderlijke Windows-proef: [Windows-installatie en pilot](../../docs/windows-installatie-pilot.md). Oudere onderdelen hieronder zijn gedateerde technische context.
+
+**Geldende release:** [DVK Prototype v0.5.0](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/releases/tag/v0.5.0) is functioneel geaccepteerd. De tag wijst naar `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Nieuwe werkzaamheden vertrekken vanaf gecontroleerd `main`.
 
 **Actuele v0.5-stand:** Iteratie 11 integraal functioneel geaccepteerd op 8 december 2026; PR #74 gemerged. Zie [actueel acceptatie- en werkingscontract](DVK-v0.5-iteratie-11-acceptatie.md). Onderstaande v0.4-beschrijving is historisch. Planner Dashboard, Databronnen en No-showmanagement zijn afzonderlijke functies; standaard nieuwe planning eerstvolgende kalenderweek. Externe configuratierevisies en opgeslagen broncontext zijn leidend.
 
@@ -259,7 +261,7 @@ De enige definitie voor standaardmap en bestandsnamen staat in
 | Streamlit Taakplichtcontrole | In PR #44: automatisch lezen bij functiegebruik; Brongegevens vernieuwen herleest de map. Bestanden en laadtijd zijn zichtbaar; geen vijf uploads meer. |
 | Streamlit Databronnen / persoonskoppeling | In PR #44: Leden.csv wordt opnieuw uit dezelfde map gelezen bij expliciete synchronisatie. Persoonskoppeling en synchronisatiegevolgen blijven behouden. |
 | Historische `SportlinkCsvImportAdapter.load_directory(...)` en `run_import_cases.py` | Ongewijzigd: v0.3 gebruikt geaccepteerde Engelstalige fixtures met **andere kolommen**, waaronder `members.csv`, `duty_hours.csv` en `teams.csv`. Dit zijn niet de vijf werkelijke Sportlink-exports. |
-| Configuratie-CSV's | Functiemapping blijft versiebeheerd. BL-14-dienstencatalogus: twee lokaal onderhouden bestanden; meegeleverde bestanden zijn uitsluitend uitgangsvoorbeelden, geen runtime-terugval. |
+| Configuratie-CSV's | Het externe functieclassificatiebestand is de enige operationele classificatiebron. Het meegeleverde sjabloon dient voor eerste beschikbaarstelling. BL-14-dienstencatalogus: twee lokaal onderhouden bestanden; meegeleverde bestanden zijn uitsluitend uitgangsvoorbeelden, geen runtime-terugval. |
 | Tests en voorbeelden | Historische geaccepteerde namen/fixtures blijven intact. Nieuwe padtests gebruiken uitsluitend synthetische exports in tijdelijke mappen. |
 
 Er waren geen vaste Downloads-paden of andere hardgecodeerde persoonlijke

@@ -1,5 +1,24 @@
 # DVK Prototype v0.5 — functioneel contract na Gate 10
 
+## Geaccepteerde plannerafspraken van Iteratie 11
+
+- **O1** · gelijke relevante beoordelingspopulatie Planner/Taakplichtcontrole op dezelfde peildatum, volledige huishoudcontext vóór selectie. Afwijking en onbetrouwbaarheid afzonderlijk signaleren. Betrouwbare Sportlink-urenverplichting A leidend.
+- **O6** · uitsluitend dezelfde teamregistratie met Bond, Teamspeler en Spelend lid = Ja kwalificeert volgens B-02. Trainer/coach/begeleider alleen telt niet. Functievrijstellingen blijven, betrouwbare positieve Sportlink A leidend. Buiten zaterdag geldt overlappende thuiswedstrijduitzondering uitsluitend jeugdteam met ouder/verzorger als uitvoerder. Seniorenspeler en zelf uitvoerende jeugdspeler bij overlap uitgesloten. JO/MO/O t/m 20 jeugd; O21/O23/MO23 senior. Zaterdagregels, 12:30, overlapperiode, BL-20 en overige prioriteitsgroepen ongewijzigd. Relevant conflict bij meerdere kwalificerende registraties kan uitsluiten. Geen zelfstandige hercontrole bij bevestiging.
+- **O7** · werkvoorraad datum, dienstnaam, begintijd, stabiele indelingsvolgorde; compacte datum/tijd/dienst/naam en rechts geplaatste individuele correctie, responsief. Overige indelingen intact; capaciteit/KPI bijgewerkt. Geen opslag-, kandidaat- of bronlaadwijziging.
+
+[Acceptatiebewijs Iteratie 11](DVK-v0.5-iteratie-11-acceptatie.md).
+
+## Overige geldende afspraken en herkomst
+
+FR-01–FR-12, E-01–E-08 en F-01–F-08 hieronder blijven het uitgangspunt, met de latere geaccepteerde aanvullingen waar die dezelfde situatie regelen. Gebruik daarvoor:
+
+- [Herijkte Ledendiensten-baseline](DVK-v0.5-herijkte-functionele-baseline-Ledendiensten.md) voor B-01–B-14, taakplicht, huishouden en bewijs.
+- [Acceptatie Iteratie 9](DVK-v0.5-iteratie9-acceptatie.md) en [10A](DVK-v0.5-iteratie-10a-acceptatie.md) voor selectie, prioritering, historische uren en aftrapvoorrang, aangevuld door O6 hierboven.
+- [Planningssessies](DVK-v0.5-planningssessies.md) en [acceptatie 9A.3](DVK-v0.5-iteratie-9a3-acceptatie.md) voor duurzame sessies en tijdelijke werkvoorraad bij hervatten en procesherstart.
+- [Acceptatie BL-19](DVK-v0.5-iteratie5-BL19.md) voor de geaccepteerde no-showroute, waaronder toegestane afzonderlijke handmatige registratie naast registratie vanuit feitelijke Sportlink-inroostering. Lees FR-09 hieronder als de oorspronkelijke afspraak voor de brongebonden route.
+- [Broncontracten](../../DVK-BRONCONTRACTEN-v0.5.md) voor O2–O5 en O8 en de geldende bron- en configuratieafspraken.
+- [Acceptatie Iteratie 11](DVK-v0.5-iteratie-11-acceptatie.md) voor Planner Dashboard, capaciteit, bronbeheer en de acceptatiegrens van O1–O8.
+
 **Geaccepteerde aanvulling Iteratie 11 (8 december 2026):** [actueel contract en acceptatie](DVK-v0.5-iteratie-11-acceptatie.md), met name bronlaadgedrag, configuratierevisies, O4 catalogusgestuurde planbaarheid en onbekende bezetting, O7 individuele correcties, O8 externe classificatie. Deze afspraken vervangen afwijkende oudere passages. Sportlink blijft read-only; tijdelijke indelingen zijn geen definitieve Sportlink-feiten.
 
 ---
