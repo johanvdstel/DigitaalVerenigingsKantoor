@@ -56,6 +56,10 @@ De [vrijgegeven baseline](../README.md) en geldende [functionele afspraken](../c
 - [ontwerp-dvk-prototype-v0.2](../code/Prototype/ontwerp-dvk-prototype-v0.2.md)
 - [ontwerp-dvk-prototype-v0.3](../code/Prototype/ontwerp-dvk-prototype-v0.3.md)
 
+## Consolidatie v0.5.0
+
+- [Eindverslag en overdracht](consolidatie-v0.5.0-eindverslag.md)
+
 ## Aanvullende ontwerphistorie
 
 - [Canoniek informatiemodel](informatiemodel/README.md)
