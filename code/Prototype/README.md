@@ -1,5 +1,19 @@
 # DVK Prototype v0.5.0 — lokale installatie en techniek
 
+## Actieve ontwikkelomgeving op macOS
+
+Gebruik `~/Development/DVK` voor de actieve checkout vanaf gecontroleerd `main`, `~/Development/DVK-venv` voor Python en `~/Development/DVK-Data` voor de ingestelde exportmap en externe configuratie. De [vrijgegeven v0.5.0](../../README.md) blijft beschikbaar in `~/Development/DVK-v0.5.0` op poort 8765. Start ontwikkeling op een afzonderlijke localhost-poort vanuit de actieve checkout:
+
+```sh
+cd "$HOME/Development/DVK/code/Prototype"
+"$HOME/Development/DVK-venv/bin/python" -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8766
+```
+
+De app bewaart haar database naast `streamlit_app.py`. Een nieuwe checkout begint met een eigen database. Laat de externe exports en configuratie in hun bestaande map en houd invoer, lokale databases en geheimen buiten Git. Controleer in de app de actieve branch, commit en checkout voordat je een planning opent. Voor Windows gelden de afzonderlijke [pilotvoorwaarden](../../docs/windows-installatie-pilot.md).
+
+De gewone CI verzamelt de volledige pytest-suite één keer. Het JUnit-rapport bevat het bewijs per test. De historische scenario-runners blijven aparte acceptatiestappen.
+
+
 Voor dagelijks gebruik: [Gebruikershandleiding Ledendiensten](../../docs/gebruikershandleiding-ledendiensten.md). Voor de afzonderlijke Windows-proef: [Windows-installatie en pilot](../../docs/windows-installatie-pilot.md). Oudere onderdelen hieronder zijn gedateerde technische context.
 
 **Geldende release:** [DVK Prototype v0.5.0](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/releases/tag/v0.5.0) is functioneel geaccepteerd. De tag wijst naar `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Nieuwe werkzaamheden vertrekken vanaf gecontroleerd `main`.
