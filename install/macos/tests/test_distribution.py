@@ -1,0 +1,213 @@
+"""Install tests use the real tagged runtime and synthetic source files only."""
+from hashlib import sha256
+from pathlib import Path
+from unittest.mock import Mock
+import importlib.util
+import json
+import shutil
+import zipfile
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parents[1]
+REPO = TOOLS.parents[1]
+SPEC = importlib.util.spec_from_file_location("dvk_distribution", TOOLS / "dvk_distribution.py")
+dvk = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dvk)
+
+HEADERS = {
+    "Leden.csv": "Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap\n",
+    "Functies.csv": "Rel. code;Functie\n",
+    "Commissies.csv": "Rel. code;Commissie;Functie\n",
+    "Teams.csv": "Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\n",
+    "Overzicht per periode.csv": "Relatiecode;Verplichte punten;Gecorrigeerde punten;Voldaan;Nog ingedeeld;Niet ingedeeld\n",
+}
+
+
+@pytest.fixture
+def source(tmp_path):
+    folder = tmp_path / "synthetic exports"
+    folder.mkdir()
+    for name, header in HEADERS.items():
+        (folder / name).write_text(header)
+    configs = REPO / "code/Prototype/dvk/configuration"
+    for name in dvk.CONFIG:
+        original = "function_classification_template.csv" if name == "function_classification.csv" else name
+        shutil.copyfile(configs / original, folder / name)
+    return folder
+
+
+def build(source, output, version=dvk.VERSION, confirm=lambda entries: True):
+    return dvk.build(REPO, TOOLS, source, output, version, confirm)
+
+
+@pytest.fixture
+def package(source, tmp_path):
+    archive = build(source, tmp_path / "out")
+    target = tmp_path / "uitgepakt pakket"
+    with zipfile.ZipFile(archive) as zipped:
+        zipped.extractall(target)
+    return target
+
+
+def test_release_is_taken_from_tag():
+    files = dvk.release_files(REPO, dvk.VERSION)
+    assert files[dvk.APP + "streamlit_app.py"] == dvk.git(
+        REPO, "show", f"{dvk.RELEASE}:code/Prototype/streamlit_app.py")
+    assert not any("/tests/" in name or ".git" in name for name in files)
+    with pytest.raises(dvk.DistributionError, match="tag"):
+        dvk.release_files(REPO, "main")
+
+
+def test_allowlist_manifest_dates_and_checksum(source, tmp_path):
+    (source / dvk.HISTORY).write_text(HEADERS[dvk.EXPORTS[-1]])
+    for name in ("dvk_v05.sqlite", "dvk_v05.sqlite-wal", "sportlink.env", "settings.json", ".env", "debug.log"):
+        (source / name).write_text("synthetic sentinel")
+    dates = {"Leden.csv": {"date": "2026-12-01", "origin": "synthetisch bewijs"}}
+    archive = dvk.build(REPO, TOOLS, source, tmp_path / "out", dvk.VERSION, lambda x: True, dates)
+    with zipfile.ZipFile(archive) as zipped:
+        manifest = json.loads(zipped.read("manifest.json"))
+        assert set(zipped.namelist()) == {"manifest.json", *manifest["files"]}
+        assert {f for f in zipped.namelist() if f.startswith("sources/")} == {
+            f"sources/{name}" for name in (*dvk.EXPORTS, *dvk.CONFIG, dvk.HISTORY)
+        }
+        assert manifest["release_commit"] == dvk.RELEASE
+        assert manifest["export_dates"]["Leden.csv"] == dates["Leden.csv"]
+        assert manifest["export_dates"]["Teams.csv"]["date"] is None
+        for path, digest in manifest["files"].items():
+            assert sha256(zipped.read(path)).hexdigest() == digest
+        assert zipped.getinfo("Install-DVK.command").external_attr >> 16 & 0o100
+    assert archive.with_suffix(".zip.sha256").read_text().split()[0] == dvk.checksum(archive)
+
+
+def test_missing_sources_cancel_and_numbering(source, tmp_path):
+    out = tmp_path / "output"
+    assert build(source, out, confirm=lambda selected: False) is None
+    assert not out.exists()
+    first = build(source, out)
+    prior = first.read_bytes()
+    second = build(source, out)
+    assert first != second and first.read_bytes() == prior
+    assert first.name.endswith("-001.zip") and second.name.endswith("-002.zip")
+    with zipfile.ZipFile(first) as zipped:
+        assert f"sources/{dvk.HISTORY}" not in zipped.namelist()
+    (source / "Leden.csv").unlink()
+    with pytest.raises(dvk.DistributionError, match="Leden.csv"):
+        build(source, out)
+    assert len(list(out.glob("*.zip"))) == 2
+
+
+@pytest.mark.parametrize("filename,reason", [
+    ("function_classification.csv", "functieclassificatie"),
+    ("shift_week_pattern.csv", "dienstencatalogus"),
+    ("Teams.csv", "CSV onleesbaar of ongeldig"),
+])
+def test_bad_files_never_make_a_package(source, tmp_path, filename, reason):
+    (source / filename).write_text("ongeldig")
+    out = tmp_path / "out"
+    with pytest.raises(dvk.DistributionError, match=reason):
+        build(source, out)
+    assert not list(out.glob("*.zip"))
+
+
+@pytest.mark.parametrize("fault", ["bytes", "extra", "traversal"])
+def test_verify_rejects_tampering(package, fault):
+    if fault == "bytes":
+        (package / "sources/Leden.csv").write_text("gewijzigd")
+    elif fault == "extra":
+        (package / "sportlink.env").write_text("synthetic sentinel")
+    else:
+        path = package / "manifest.json"
+        manifest = json.loads(path.read_text())
+        manifest["files"]["../escape"] = "0"*64
+        path.write_text(json.dumps(manifest))
+    with pytest.raises(dvk.DistributionError):
+        dvk.verify_package(package)
+
+
+def test_install_and_reinstall_preserve_database_and_sources(package, tmp_path, monkeypatch, capsys):
+    install_runtime = Mock()
+    monkeypatch.setattr(dvk, "install_runtime", install_runtime)
+    home = tmp_path / "Home afwijkende naam"
+    home.mkdir()
+    dvk.install(package, home, "x86_64")
+    app, runtime, data, launcher = dvk.locations(home)
+    assert install_runtime.call_args.args == (runtime, package / "runtime-x86_64.txt", "x86_64")
+    assert (app / "code/Prototype/streamlit_app.py").is_file()
+    assert (launcher / "Start-DVK.command").stat().st_mode & 0o100
+    db = app / "code/Prototype/dvk_v05.sqlite"
+    assert not db.exists()
+    db.write_bytes(b"synthetic database sentinel")
+    (data / "Sportlink-Exports/Leden.csv").write_text("lokaal gewijzigd")
+    settings = home / ".config/dvk/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"sportlink_export_directory": str(data / "Sportlink-Exports")}))
+    dvk.install(package, home, "x86_64")
+    assert db.read_bytes() == b"synthetic database sentinel"
+    assert (data / "Sportlink-Exports/Leden.csv").read_text() == "lokaal gewijzigd"
+    assert "Bestaand afwijkend bestand behouden: Leden.csv" in capsys.readouterr().out
+    settings.write_text(json.dumps({"sportlink_export_directory": str(home / "andere map")}))
+    with pytest.raises(dvk.DistributionError, match="exportmap"):
+        dvk.install(package, home, "x86_64")
+    assert "andere map" in settings.read_text()
+
+
+def test_runtime_failure_leaves_no_app_or_partial_venv(package, tmp_path, monkeypatch):
+    home = tmp_path / "user"
+    home.mkdir()
+    monkeypatch.setattr(dvk.venv.EnvBuilder, "create", Mock())
+    monkeypatch.setattr(dvk.subprocess, "run", Mock(return_value=Mock(returncode=1)))
+    app, runtime, data, _ = dvk.locations(home)
+    with pytest.raises(dvk.DistributionError, match="Runtime-installatie mislukt"):
+        dvk.install(package, home, "arm64")
+    assert not app.exists() and not runtime.exists() and not data.exists()
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_busy_port_does_not_replace_other_process(package, tmp_path, monkeypatch, own):
+    monkeypatch.setattr(dvk, "install_runtime", Mock())
+    home = tmp_path / "user"
+    home.mkdir()
+    dvk.install(package, home, "arm64")
+    _, _, _, launcher = dvk.locations(home)
+    (launcher / ".dvk-server.json").write_text("123")
+    monkeypatch.setattr(dvk, "port_busy", lambda port: True)
+    monkeypatch.setattr(dvk, "own_listener", lambda *a: own)
+    monkeypatch.setattr(dvk, "is_healthy", lambda url: True)
+    open_browser = Mock()
+    start_process = Mock()
+    monkeypatch.setattr(dvk.subprocess, "run", open_browser)
+    monkeypatch.setattr(dvk.subprocess, "Popen", start_process)
+    if own:
+        dvk.start(home)
+        assert open_browser.call_args.args[0][-1] == "http://127.0.0.1:8765"
+    else:
+        with pytest.raises(dvk.DistributionError, match="andere"):
+            dvk.start(home)
+        open_browser.assert_not_called()
+    start_process.assert_not_called()
+
+
+def test_start_binds_localhost_and_waits_for_health(package, tmp_path, monkeypatch):
+    monkeypatch.setattr(dvk, "install_runtime", Mock())
+    monkeypatch.setenv("SPORTLINK_CLIENT_ID", "synthetic sentinel")
+    home = tmp_path / "user"
+    home.mkdir()
+    dvk.install(package, home, "arm64")
+    monkeypatch.setattr(dvk, "port_busy", lambda port: False)
+    monkeypatch.setattr(dvk, "own_listener", lambda *a: True)
+    health = Mock(side_effect=[False, True])
+    monkeypatch.setattr(dvk, "is_healthy", health)
+    monkeypatch.setattr(dvk.time, "sleep", Mock())
+    process = Mock(pid=123)
+    process.poll.return_value = None
+    process.wait.return_value = 0
+    start_process = Mock(return_value=process)
+    monkeypatch.setattr(dvk.subprocess, "Popen", start_process)
+    open_browser = Mock(side_effect=lambda *a, **k: health.call_count == 2 or pytest.fail("opened too early"))
+    monkeypatch.setattr(dvk.subprocess, "run", open_browser)
+    dvk.start(home)
+    args = start_process.call_args.args[0]
+    assert args[args.index("--server.address") + 1] == "127.0.0.1"
+    assert args[args.index("--browser.gatherUsageStats") + 1] == "false"
+    assert "SPORTLINK_CLIENT_ID" not in start_process.call_args.kwargs["env"]
