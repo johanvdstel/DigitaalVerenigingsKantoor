@@ -211,3 +211,14 @@ def test_start_binds_localhost_and_waits_for_health(package, tmp_path, monkeypat
     assert args[args.index("--server.address") + 1] == "127.0.0.1"
     assert args[args.index("--browser.gatherUsageStats") + 1] == "false"
     assert "SPORTLINK_CLIENT_ID" not in start_process.call_args.kwargs["env"]
+
+
+def test_listener_uses_numeric_address_and_validates_process_identity(monkeypatch, tmp_path):
+    entry = tmp_path / "synthetic path" / "streamlit_app.py"
+    run = Mock(side_effect=[
+        dvk.subprocess.CompletedProcess([], 0, stdout=f"python -m streamlit run {entry}"),
+        dvk.subprocess.CompletedProcess([], 0, stdout="p123\nf6\nn127.0.0.1:8765\n"),
+    ])
+    monkeypatch.setattr(dvk.subprocess, "run", run)
+    assert dvk.own_listener(123, entry, 8765)
+    assert "-nP" in run.call_args.args[0]

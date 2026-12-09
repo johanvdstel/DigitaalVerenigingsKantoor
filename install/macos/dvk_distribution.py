@@ -385,7 +385,7 @@ def own_listener(pid, app, port):
     if command.returncode or f"-m streamlit run {app}" not in command.stdout:
         return False
     listener = subprocess.run(
-        ["/usr/sbin/lsof", "-a", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"],
+        ["/usr/sbin/lsof", "-nP", "-a", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"],
         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     return f"n127.0.0.1:{port}" in listener.stdout.splitlines()
 
