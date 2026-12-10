@@ -132,7 +132,7 @@ def test_install_and_reinstall_preserve_database_and_sources(package, tmp_path, 
     home.mkdir()
     dvk.install(package, home, "x86_64")
     app, runtime, data, launcher = dvk.locations(home)
-    assert install_runtime.call_args.args == (runtime, package / "runtime-x86_64.txt", "x86_64")
+    assert install_runtime.call_args.args[:3] == (runtime, package / "runtime-x86_64.txt", "x86_64")
     assert (app / "code/Prototype/streamlit_app.py").is_file()
     assert (launcher / "Start-DVK.command").stat().st_mode & 0o100
     db = app / "code/Prototype/dvk_v05.sqlite"
@@ -152,15 +152,32 @@ def test_install_and_reinstall_preserve_database_and_sources(package, tmp_path, 
     assert "andere map" in settings.read_text()
 
 
-def test_runtime_failure_leaves_no_app_or_partial_venv(package, tmp_path, monkeypatch):
+@pytest.mark.parametrize("phase", ["Pip voorbereiden", "Runtime-afhankelijkheden installeren"])
+def test_failed_install_keeps_ownership_and_retry_rebuilds(package, tmp_path, monkeypatch, phase):
     home = tmp_path / "user"
     home.mkdir()
-    monkeypatch.setattr(dvk.venv.EnvBuilder, "create", Mock())
-    monkeypatch.setattr(dvk.subprocess, "run", Mock(return_value=Mock(returncode=1)))
-    app, runtime, data, _ = dvk.locations(home)
-    with pytest.raises(dvk.DistributionError, match="Runtime-installatie mislukt"):
+    app, runtime, data, launcher = dvk.locations(home)
+
+    def interrupted(log, name, *_):
+        if name == phase:
+            dvk.fail("synthetische onderbreking")
+
+    monkeypatch.setattr(dvk, "runtime_stage", interrupted)
+    with pytest.raises(dvk.DistributionError, match="synthetische onderbreking"):
         dvk.install(package, home, "arm64")
-    assert not app.exists() and not runtime.exists() and not data.exists()
+    assert not app.exists() and not data.exists()
+    journal = launcher / ".install-runtime.json"
+    assert json.loads(journal.read_text())["status"] == "installing"
+    (runtime / "partial").touch()
+    successful = Mock()
+    monkeypatch.setattr(dvk, "runtime_stage", successful)
+    dvk.install(package, home, "arm64")
+    assert json.loads(journal.read_text())["status"] == "ready"
+    assert not (runtime / "partial").exists()
+    assert app.is_dir()
+    names = [call.args[1] for call in successful.call_args_list]
+    assert names.index("Runtime-afhankelijkheden downloaden") < names.index("Runtime-afhankelijkheden installeren")
+    assert "Import PIL.Image controleren" in names
 
 
 @pytest.mark.parametrize("own", [False, True])
@@ -222,3 +239,168 @@ def test_listener_uses_numeric_address_and_validates_process_identity(monkeypatc
     monkeypatch.setattr(dvk.subprocess, "run", run)
     assert dvk.own_listener(123, entry, 8765)
     assert "-nP" in run.call_args.args[0]
+
+
+@pytest.mark.parametrize("kind", ["installer1", "unknown", "symlink", "wrong-identity"])
+def test_unrecognized_environment_is_preserved(package, tmp_path, monkeypatch, kind):
+    home = tmp_path / "user"
+    home.mkdir()
+    _, runtime, _, launcher = dvk.locations(home)
+    runtime.parent.mkdir()
+    if kind == "symlink":
+        foreign = tmp_path / "foreign"
+        foreign.mkdir()
+        runtime.symlink_to(foreign, target_is_directory=True)
+    else:
+        runtime.mkdir(mode=0o700)
+    sentinel = runtime / "pyvenv.cfg"
+    sentinel.write_text("synthetic")
+    if kind == "installer1":
+        (runtime / ".dvk-runtime.json").write_text("{}")
+    if kind == "wrong-identity":
+        launcher.mkdir(mode=0o700)
+        (runtime / ".dvk-owner").write_text("foreign")
+        (launcher / ".install-runtime.json").write_text('{"identity":[0,0]}')
+    run = Mock()
+    monkeypatch.setattr(dvk, "runtime_stage", run)
+    with pytest.raises(dvk.DistributionError, match="map is behouden"):
+        dvk.install(package, home, "arm64")
+    assert sentinel.read_text() == "synthetic"
+    run.assert_not_called()
+
+
+def test_child_retains_install_lock_after_parent_is_killed(package, tmp_path):
+    import signal
+    import subprocess
+    import sys
+
+    home = tmp_path / "user"
+    home.mkdir()
+    _, runtime, _, launcher = dvk.locations(home)
+    started, release = tmp_path / "started", tmp_path / "release"
+    script = """
+import sys
+from pathlib import Path
+import dvk_distribution as dvk
+real_stage = dvk.runtime_stage
+def stage(log, phase, command, fd, env):
+    if phase == "Runtime-afhankelijkheden installeren":
+        child = 'import os,sys,time; from pathlib import Path; Path(sys.argv[1]).touch(); deadline=time.monotonic()+15; exec("while not Path(sys.argv[2]).exists() and time.monotonic()<deadline: time.sleep(.02)")'
+        real_stage(log, phase, [sys.executable, "-c", child, sys.argv[3], sys.argv[4]], fd, env)
+dvk.runtime_stage = stage
+with (Path(sys.argv[2]) / "attempt.log").open("w") as log:
+    dvk.install(Path(sys.argv[1]), Path(sys.argv[2]), "arm64", log)
+"""
+    with subprocess.Popen([sys.executable, "-B", "-c", script, str(package), str(home),
+                           str(started), str(release)], cwd=TOOLS, stdout=subprocess.DEVNULL) as parent:
+        try:
+            for _ in range(250):
+                if started.exists():
+                    break
+                dvk.time.sleep(0.02)
+            assert started.exists()
+            parent.send_signal(signal.SIGKILL)
+            assert parent.wait(timeout=5) == -signal.SIGKILL
+            assert runtime.is_dir()
+            assert "installeren" in (home / "attempt.log").read_text()
+            with pytest.raises(dvk.DistributionError, match="andere DVK-handeling"):
+                with dvk.lock(launcher / ".install.lock"):
+                    pytest.fail("child still owns the lock")
+        finally:
+            release.touch()
+            if parent.poll() is None:
+                parent.kill()
+    for _ in range(250):
+        try:
+            with dvk.lock(launcher / ".install.lock"):
+                break
+        except dvk.DistributionError:
+            dvk.time.sleep(0.02)
+    else:
+        pytest.fail("child did not release its lock")
+    from unittest.mock import patch
+    with patch.object(dvk, "runtime_stage"):
+        dvk.install(package, home, "arm64")
+    assert json.loads((launcher / ".install-runtime.json").read_text())["status"] == "ready"
+
+
+def test_failed_stage_logs_category_and_excludes_private_output(tmp_path):
+    import sys
+
+    log_path = tmp_path / "attempt.log"
+    with log_path.open("w") as log, dvk.lock(tmp_path / "lock") as fd:
+        with pytest.raises(dvk.DistributionError, match="TLS-certificaatcontrole"):
+            dvk.runtime_stage(log, "Downloaden", [sys.executable, "-c",
+                "import sys; sys.exit('certificate verify failed secret@example.invalid /Users/Private')"],
+                fd, {})
+    result = log_path.read_text()
+    assert "Downloaden…" in result and "exitstatus 1" in result
+    assert "secret@" not in result and "/Users/Private" not in result
+
+
+@pytest.mark.parametrize("synthetic_value", [None, "0.0.0"])
+def test_package_version_check_rejects_missing_or_wrong_version(tmp_path, synthetic_value):
+    import sys
+
+    lock = tmp_path / "runtime.txt"
+    names = ["pip", *(f"dvk-synthetic-{i}" for i in range(32))]
+    lock.write_text("".join(f"{name}=={synthetic_value or '1'} --hash=sha256:{'0'*64}\n"
+                            for name in names))
+    if synthetic_value is None:
+        from importlib.metadata import version
+        lock.write_text(lock.read_text().replace("pip==1 ", f"pip=={version('pip')} ", 1))
+    with dvk.lock(tmp_path / "lock") as fd:
+        with pytest.raises(dvk.DistributionError, match="Pakketversies controleren mislukt"):
+            dvk.verify_runtime([sys.executable, "-I", "-B"], lock, fd, {}, None)
+
+
+def test_failed_import_cannot_complete_install(package, tmp_path, monkeypatch):
+    home = tmp_path / "user"
+    home.mkdir()
+
+    def fail_import(log, phase, *_):
+        if phase == "Import pyarrow controleren":
+            dvk.fail("synthetische importfout")
+
+    monkeypatch.setattr(dvk, "runtime_stage", fail_import)
+    with pytest.raises(dvk.DistributionError, match="importfout"):
+        dvk.install(package, home, "x86_64")
+    journal = home / "DVK/.install-runtime.json"
+    assert json.loads(journal.read_text())["status"] == "installing"
+
+
+@pytest.mark.parametrize("answer,accepted", [("JA", True), ("ja", True), (" Ja ", True),
+                                             ("", False), ("nee", False), ("jawel", False)])
+def test_builder_requires_explicit_confirmation(tmp_path, monkeypatch, answer, accepted):
+    answers = iter([dvk.VERSION, str(tmp_path), answer])
+    monkeypatch.setattr("builtins.input", lambda _: next(answers, ""))
+    outcome = []
+    monkeypatch.setattr(dvk, "build", lambda repo, tools, source, out, version, confirm, dates:
+                        outcome.append(confirm([])))
+    dvk.build_interactive(tmp_path, TOOLS)
+    assert outcome == [accepted]
+
+
+def test_log_remains_when_python_is_missing(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        pytest.skip("the Finder wrapper uses macOS stat")
+    home = tmp_path / "user"
+    home.mkdir()
+    wrapper = tmp_path / "Install-DVK.command"
+    source = (TOOLS / wrapper.name).read_text()
+    for location in ("/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13",
+                     "/opt/homebrew/bin/python3.13", "/usr/local/bin/python3.13"):
+        source = source.replace(location, str(tmp_path / "unavailable" / Path(location).name))
+    wrapper.write_text(source)
+    result = subprocess.run(["/bin/bash", str(wrapper)], env={**os.environ, "HOME": str(home)},
+                            capture_output=True, text=True)
+    assert result.returncode == 1
+    assert "Python 3.13 ontbreekt of start niet" in result.stderr
+    [log] = list((home / "Library/Logs/DVK/Installatie").iterdir())
+    assert log.stat().st_mode & 0o777 == 0o600
+    assert "Python 3.13 ontbreekt of start niet" in log.read_text()
+    assert "Installatielogboek" in result.stdout

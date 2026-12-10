@@ -1,4 +1,4 @@
-# DVK v0.5.0 installeren op macOS
+# DVK v0.5.0 installeren op macOS met installer 2
 
 1. Ontvang het ZIP-bestand via het beveiligde kanaal en vergelijk de SHA-256-checksum die Johan afzonderlijk doorgeeft. Desgewenst gebruik je in Terminal `shasum -a 256` gevolgd door het pad van het ZIP-bestand. Pak het originele archief uit in een lege map.
 2. Installeer zo nodig de [officiële Python 3.13.17 voor macOS](https://www.python.org/downloads/release/python-31317/), de universal2-installer. Gebruik voor Apple Silicon een native arm64-terminal, zonder Rosetta. macOS 12.7.6 op Intel is de beoogde proefcombinatie. De echte Intel-test volgt in I3. De installer installeert Python of andere systeemsoftware zelf niet.
@@ -6,3 +6,9 @@
 4. Open **Start-DVK.command** in de map **DVK** in je thuismap. Het startvenster toont de applicatieversie, installerversie en volledige releasecommit. De versie-aanduiding in de browser kan melden dat Git-versie-informatie niet beschikbaar is. DVK opent lokaal op **127.0.0.1:8765**. Stop met **Ctrl+C** in het oorspronkelijke startvenster.
 5. Controleer in **Databronnen** of de lokale bronbestanden zichtbaar zijn. Als CKC toegang heeft verleend, stel die afzonderlijk in via `~/Development/DVK-Data/Config/sportlink.env` met één regel `SPORTLINK_CLIENT_ID=…`. Houd het bestand privé en deel het niet met een pakket. De launcher gebruikt dit lokale bestand en geeft een geërfde Sportlink-variabele niet door. Zonder API-toegang kan DVK geen actuele wedstrijdcontext en bezetting ophalen.
 6. Volg voor vernieuwen en plannen de [gebruikershandleiding Ledendiensten](Gebruikershandleiding-ledendiensten.md). Opnieuw installeren behoudt je database, bestaande instellingen en gewijzigde bronbestanden. Meldingen over afwijkende bestanden vragen een handmatige controle. Voor een volgende release maak je eerst een gecontroleerde databaseback-up en laat je de compatibiliteit vaststellen. Behoud de oude installatie en database zolang overname openstaat.
+
+## Voortgang, logboek en herstel
+
+Het venster toont systeemcontrole, pakketcontrole, downloaden, lokale installatie, runtimecontrole en het plaatsen van applicatie, bronnen en startvoorziening. Tijdens een langere runtimefase verschijnt regelmatig een voortgangsmelding. Het bestand dat bij **Installatielogboek** staat is ook na een fout beschikbaar in `~/Library/Logs/DVK/Installatie/`. Open die map via Finder met **Ga naar map**. Het log bevat fasen en gefilterde foutdetails. Deel bij hulpvragen alleen relevante, geredigeerde regels.
+
+Open na een onderbreking **Install-DVK.command** opnieuw. Een aantoonbaar eigen, onvoltooide Python-omgeving wordt veilig opnieuw opgebouwd. Een onbekende of afwijkende omgeving blijft behouden. Vraag bij die melding de beheerder om hulp. De eenmalige veiligstelling van de synthetische installer-1-restmap staat in het [I3-protocol](I3-acceptatie.md) en vereist afzonderlijke toestemming. Gebruik bij een bestaande werkende installatie het bijbehorende installatiepakket en laat de beheerder een eventuele overstap beoordelen.

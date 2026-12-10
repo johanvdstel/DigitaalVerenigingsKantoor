@@ -15,12 +15,13 @@ import socket
 import subprocess
 import sys
 import time
-import venv
+import re
+import uuid
 import zipfile
 
 VERSION = "v0.5.0"
 RELEASE = "e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f"
-INSTALLER = 1
+INSTALLER = 2
 ARCHITECTURES = ("arm64", "x86_64")
 APP = "app/code/Prototype/"
 EXPORTS = ("Leden.csv", "Functies.csv", "Commissies.csv", "Teams.csv", "Overzicht per periode.csv")
@@ -131,7 +132,7 @@ def lock(path):
             flock(handle, LOCK_EX | LOCK_NB)
         except BlockingIOError:
             fail("Een andere DVK-handeling is bezig. Probeer het zo opnieuw.")
-        yield
+        yield fd
 
 
 def build(repository, tools, source, output, version, confirm, export_dates=None):
@@ -288,30 +289,148 @@ def deploy_file(source, destination, executable=False):
     return True
 
 
-def install_runtime(target, requirement, arch):
-    marker = target / ".dvk-runtime.json"
-    expected = {"architecture": arch, "python": "3.13", "lock_sha256": checksum(requirement)}
-    if os.path.lexists(target):
+def progress(log, message):
+    print(message, flush=True)
+    if log is not None:
+        print(message, file=log, flush=True)
+
+
+def write_state(path, state):
+    with NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as staged:
         try:
-            if regular(marker) and json.loads(marker.read_text()) == expected and (target / "bin/python").is_file():
-                return
-        except (OSError, ValueError):
-            pass
-        fail(f"Bestaande Python-omgeving wijkt af: {target}. De map is behouden.")
-    target.mkdir(mode=0o700)
+            json.dump(state, staged)
+            staged.flush()
+            os.fsync(staged.fileno())
+            os.replace(staged.name, path)
+        finally:
+            Path(staged.name).unlink(missing_ok=True)
+
+
+def managed_runtime(target, journal, expected):
+    marker = target / ".dvk-owner"
     try:
-        venv.EnvBuilder(with_pip=True).create(target)
-        command = [str(target / "bin/python"), "-I", "-B", "-m", "pip", "--isolated",
-                   "--disable-pip-version-check", "install", "--index-url", "https://pypi.org/simple/",
-                   "--only-binary=:all:", "--require-hashes", "-r", str(requirement)]
-        result = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode:
-            fail("Runtime-installatie mislukt. Controleer internettoegang tot PyPI en de Python-versie.")
-        marker.write_text(json.dumps(expected) + "\n")
-    except BaseException:
-        # This directory was created here and was never published as installed.
-        shutil.rmtree(target)
-        raise
+        if (target.is_symlink() or not target.is_dir() or target.resolve() != target
+                or target.stat().st_uid != os.getuid() or target.stat().st_mode & 0o077
+                or not regular(journal) or not regular(marker)
+                or journal.stat().st_uid != os.getuid() or marker.stat().st_uid != os.getuid()):
+            return None
+        state = json.loads(journal.read_text())
+        metadata = target.stat()
+        if (state["runtime"] == expected and state["status"] in ("installing", "ready")
+                and state["identity"] == [metadata.st_dev, metadata.st_ino]
+                and marker.read_text() == state["token"]):
+            return state
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def runtime_stage(log, phase, command, lock_fd, env):
+    progress(log, f"{phase}…")
+    with subprocess.Popen(command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          pass_fds=(lock_fd,), text=True, errors="replace") as process:
+        while True:
+            try:
+                output, _ = process.communicate(timeout=10)
+                break
+            except subprocess.TimeoutExpired:
+                progress(log, f"{phase} · nog bezig…")
+            except KeyboardInterrupt:
+                if process.poll() is None:
+                    process.terminate()
+                raise
+    if process.returncode:
+        # Persist only allowlisted diagnostic categories, never raw subprocess output.
+        details = (
+            ("hash", "controle van wheel-hash"),
+            ("certificate verify", "TLS-certificaatcontrole"),
+            ("permission denied", "onvoldoende bestandsrechten"),
+            ("no space left", "onvoldoende opslagruimte"),
+            ("no matching distribution", "geen passende wheel beschikbaar"),
+            ("timed out", "netwerktime-out"),
+            ("temporary failure", "tijdelijke verbindingsfout"),
+            ("connection", "verbindingsfout"),
+            ("version mismatch", "pakket ontbreekt of versie wijkt af"),
+            ("has requirement", "afhankelijkheden komen niet overeen"),
+            ("modulenotfounderror", "module ontbreekt"),
+            ("importerror", "module of native library kon niet worden geladen"),
+            ("dyld", "native library kon niet worden geladen"),
+        )
+        lowered = output.lower()
+        reason = next((description for pattern, description in details if pattern in lowered),
+                      "proces beëindigd door een signaal" if process.returncode < 0 else "subproces mislukt")
+        progress(log, f"{phase} mislukt · {reason} · exitstatus {process.returncode}.")
+        fail(f"{phase} mislukt ({reason}). Raadpleeg het installatielogboek en start opnieuw na controle.")
+    progress(log, f"{phase} voltooid.")
+
+
+def verify_runtime(python, requirement, lock_fd, env, log):
+    pins = dict(re.findall(r"^([a-zA-Z0-9_-]+)==([^ \n]+) --hash=sha256:[a-f0-9]{64}$",
+                           requirement.read_text(), re.MULTILINE))
+    if len(pins) != 33:
+        fail("Het runtime-lockbestand moet 33 vastgelegde pakketten bevatten.")
+    check = """import importlib.metadata as md, json, sys
+for name, expected in json.loads(sys.argv[1]).items():
+    try:
+        installed = md.version(name)
+    except md.PackageNotFoundError:
+        installed = None
+    if installed != expected:
+        sys.exit("version mismatch")
+"""
+    runtime_stage(log, "Pakketversies controleren", [*python, "-c", check, json.dumps(pins)], lock_fd, env)
+    runtime_stage(log, "Afhankelijkheden controleren", [*python, "-m", "pip", "--isolated", "check"], lock_fd, env)
+    for module in ("streamlit", "numpy", "pandas", "pyarrow", "PIL.Image"):
+        runtime_stage(log, f"Import {module} controleren",
+                      [*python, "-c", f"import {module}"], lock_fd, env)
+
+
+def install_runtime(target, requirement, arch, journal, lock_fd, log):
+    expected = {"architecture": arch, "python": "3.13", "lock_sha256": checksum(requirement),
+                "path": str(target), "installer": INSTALLER}
+    if target.parent.resolve() != target.parent or target.parent.stat().st_uid != os.getuid():
+        fail("De ontwikkelmap moet lokaal zijn en van dit gebruikersaccount zijn.")
+    env = {name: os.environ[name] for name in ("HOME", "TMPDIR", "LANG") if name in os.environ}
+    env.update(PATH="/usr/bin:/bin", PIP_CONFIG_FILE=os.devnull)
+    python = [str(target / "bin/python"), "-I", "-B"]
+    progress(log, "Python-omgeving controleren…")
+    if os.path.lexists(target):
+        state = managed_runtime(target, journal, expected)
+        if state is None:
+            fail("Bestaande Python-omgeving wijkt af. De map is behouden. Vraag de beheerder om hulp.")
+        if state["status"] == "ready":
+            progress(log, "Bestaande DVK-runtime gevonden.")
+            verify_runtime(python, requirement, lock_fd, env, log)
+            return
+        progress(log, "Eigen onvoltooide DVK-runtime gevonden. Veilig opnieuw opbouwen…")
+        # Rename before cleanup so an interruption leaves the final path free.
+        with TemporaryDirectory(prefix=".dvk-recovery-", dir=target.parent) as recovery:
+            target.rename(Path(recovery) / "runtime")
+    with TemporaryDirectory(prefix=".dvk-runtime-", dir=target.parent) as workspace:
+        staged = Path(workspace) / "runtime"
+        staged.mkdir(mode=0o700)
+        token = uuid.uuid4().hex
+        (staged / ".dvk-owner").write_text(token)
+        metadata = staged.stat()
+        state = {"runtime": expected, "identity": [metadata.st_dev, metadata.st_ino],
+                 "token": token, "status": "installing"}
+        write_state(journal, state)
+        staged.rename(target)
+    runtime_stage(log, "Python-omgeving aanmaken",
+                  [sys.executable, "-I", "-B", "-m", "venv", "--without-pip", str(target)], lock_fd, env)
+    runtime_stage(log, "Pip voorbereiden", [*python, "-m", "ensurepip"], lock_fd, env)
+    pip = [*python, "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-input"]
+    options = ["--only-binary=:all:", "--require-hashes", "-r", str(requirement)]
+    with TemporaryDirectory(prefix=".dvk-wheels-", dir=target.parent) as wheels:
+        runtime_stage(log, "Runtime-afhankelijkheden downloaden",
+                      [*pip, "download", "--index-url", "https://pypi.org/simple/",
+                       "--dest", wheels, *options], lock_fd, env)
+        runtime_stage(log, "Runtime-afhankelijkheden installeren",
+                      [*pip, "install", "--no-index", "--find-links", wheels, *options], lock_fd, env)
+    verify_runtime(python, requirement, lock_fd, env, log)
+    state["status"] = "ready"
+    write_state(journal, state)
+    progress(log, "Python-runtime gecontroleerd en gereed.")
 
 
 def destination_for_settings(home, default):
@@ -327,12 +446,14 @@ def destination_for_settings(home, default):
     fail("Een bestaande DVK-exportmap is onleesbaar of wijkt af. Controleer Databronnen; de instelling is behouden.")
 
 
-def install(package, home, arch):
+def install(package, home, arch, log=None):
+    progress(log, "Distributiepakket verifiëren…")
     manifest = verify_package(package)
+    progress(log, "Distributiepakket geverifieerd.")
     app, runtime, data, launcher = locations(home)
     source_folder = destination_for_settings(home, data / "Sportlink-Exports")
     private_directory(launcher)
-    with lock(launcher / ".install.lock"):
+    with lock(launcher / ".install.lock") as lock_fd:
         if os.path.lexists(app):
             installed = read_manifest(app / "manifest.json")
             existing = verify_installed_app(app, installed)
@@ -348,7 +469,9 @@ def install(package, home, arch):
         if data.resolve() != data or source_folder.resolve() != source_folder:
             fail("De voorgestelde DVK-datamap verwijst naar een andere locatie. Er is niets overschreven.")
         app.parent.mkdir(parents=True, exist_ok=True)
-        install_runtime(runtime, package / f"runtime-{arch}.txt", arch)
+        install_runtime(runtime, package / f"runtime-{arch}.txt", arch,
+                        launcher / ".install-runtime.json", lock_fd, log)
+        progress(log, "Applicatie en bronbestanden plaatsen…")
         if not os.path.lexists(app):
             with TemporaryDirectory(prefix=".dvk-install-", dir=app.parent) as temp:
                 staged = Path(temp) / "app"
@@ -361,9 +484,11 @@ def install(package, home, arch):
         for filename in select_sources(package / "sources"):
             if not deploy_file(package / "sources" / filename, source_folder / filename):
                 print(f"Bestaand afwijkend bestand behouden: {filename}.")
+        progress(log, "Applicatie en bronbestanden verwerkt. Startvoorziening plaatsen…")
         for name in ("dvk_distribution.py", "Start-DVK.command"):
             if not deploy_file(package / name, launcher / name, executable=name.endswith(".command")):
                 fail(f"Afwijkend lokaal bestand behouden: {name}.")
+        progress(log, "Startvoorziening gereed. Installatie succesvol afgerond.")
         print(f"DVK geïnstalleerd. Open {launcher / 'Start-DVK.command'} vanuit Finder.")
         print("Stel eventuele Sportlink-toegang afzonderlijk in via de installatiehandleiding.")
 
@@ -469,7 +594,7 @@ def build_interactive(home, tools):
 
     def confirm(names):
         print("\n".join(f"- {name}" for name in names))
-        if input("Zijn deze bronnen geschikt voor overdracht aan de bevoegde ontvanger? Typ JA: ").strip() != "JA":
+        if input("Zijn deze bronnen geschikt voor overdracht aan de bevoegde ontvanger? Typ JA: ").strip().casefold() != "ja":
             print("Samenstelling geannuleerd.")
             return False
         for name in names:
@@ -490,17 +615,36 @@ def build_interactive(home, tools):
         print("Gebruik uitsluitend de beveiligde CKC-overdracht. Een ZIP beschermt de inhoud niet.")
 
 
+def install_command(home, tools, log_path):
+    with os.fdopen(3, "a", encoding="utf-8") as log:
+        try:
+            progress(log, "Systeemvereisten en Python controleren…")
+            arch = platform_check()
+            progress(log, f"Systeem geschikt · macOS {platform.mac_ver()[0]} · {arch} · Python {platform.python_version()}.")
+            install(tools, home, arch, log)
+            return 0
+        except KeyboardInterrupt:
+            progress(log, "Installatie onderbroken. Open Install-DVK.command opnieuw voor een veilige controle.")
+        except DistributionError as error:
+            print(f"DVK: {error}", file=sys.stderr, flush=True)
+            print("Installatie gestopt. Zie de laatste fase en eventuele foutdetails hierboven.", file=log, flush=True)
+        except (OSError, ValueError, subprocess.SubprocessError) as error:
+            progress(log, f"Installatie gestopt · {type(error).__name__}. Controleer lokale rechten en vrije opslagruimte.")
+        print(f"Installatielogboek: {log_path}", file=sys.stderr)
+        return 1
+
+
 def main():
     os.umask(0o077)
     home = Path.home().resolve()
     tools = Path(__file__).resolve().parent
+    action = sys.argv[1]
+    if action == "install":
+        return install_command(home, tools, sys.argv[2])
     try:
-        arch = platform_check()
-        action = sys.argv[1]
+        platform_check()
         if action == "build":
             build_interactive(home, tools)
-        elif action == "install":
-            install(tools, home, arch)
         elif action == "start":
             start(home)
         else:
