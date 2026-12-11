@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'code/Prototype/**'
+      - 'install/macos/**'
       - '.github/workflows/dvk-prototype-tests.yml'
   pull_request:
     paths:
       - 'code/Prototype/**'
+      - 'install/macos/**'
       - '.github/workflows/dvk-prototype-tests.yml'
   workflow_dispatch:
 
@@ -21,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -43,6 +47,8 @@ jobs:
           path: code/Prototype/pytest-results.xml
           if-no-files-found: ignore
           retention-days: 14
+      - name: Run macOS distribution tests
+        run: pytest -q ../../install/macos/tests
       - name: Show C01-C22 acceptance output
         run: python run_cases.py
       - name: Show v0.3 W-case acceptance output
