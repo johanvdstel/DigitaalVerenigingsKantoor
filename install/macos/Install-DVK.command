@@ -24,7 +24,7 @@ report() {
     printf '%s\n' "$1"
     printf '%s\n' "$1" >&3
 }
-report 'DVK installer 2 · Python 3.13 zoeken'
+report 'DVK installer 3 · Python 3.13 zoeken'
 printf 'Installatielogboek: %s\n' "$log"
 official=/Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
 report "Gecontroleerd officieel Python-pad: $official"

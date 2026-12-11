@@ -225,19 +225,21 @@ def test_start_binds_localhost_and_waits_for_health(package, tmp_path, monkeypat
     monkeypatch.setattr(dvk.subprocess, "run", open_browser)
     dvk.start(home)
     args = start_process.call_args.args[0]
-    assert args[args.index("--server.address") + 1] == "127.0.0.1"
-    assert args[args.index("--browser.gatherUsageStats") + 1] == "false"
+    app, _, _, launcher = dvk.locations(home)
+    assert args[3:] == [str(launcher / "dvk_distribution.py"), "serve",
+                        str(app / "code/Prototype/streamlit_app.py"), "8765"]
     assert "SPORTLINK_CLIENT_ID" not in start_process.call_args.kwargs["env"]
 
 
 def test_listener_uses_numeric_address_and_validates_process_identity(monkeypatch, tmp_path):
     entry = tmp_path / "synthetic path" / "streamlit_app.py"
+    helper = tmp_path / "dvk_distribution.py"
     run = Mock(side_effect=[
-        dvk.subprocess.CompletedProcess([], 0, stdout=f"python -m streamlit run {entry}"),
+        dvk.subprocess.CompletedProcess([], 0, stdout=f"python -I -B {helper} serve {entry} 8765"),
         dvk.subprocess.CompletedProcess([], 0, stdout="p123\nf6\nn127.0.0.1:8765\n"),
     ])
     monkeypatch.setattr(dvk.subprocess, "run", run)
-    assert dvk.own_listener(123, entry, 8765)
+    assert dvk.own_listener(123, helper, entry, 8765)
     assert "-nP" in run.call_args.args[0]
 
 
@@ -404,3 +406,128 @@ def test_log_remains_when_python_is_missing(tmp_path):
     assert log.stat().st_mode & 0o777 == 0o600
     assert "Python 3.13 ontbreekt of start niet" in log.read_text()
     assert "Installatielogboek" in result.stdout
+
+
+def test_serve_configuration_and_exact_audit_scope(tmp_path):
+    import subprocess
+    import sys
+
+    home = tmp_path / "user"
+    helper = TOOLS / "dvk_distribution.py"
+    report = r"""
+import importlib.util, pathlib, subprocess, sys, types
+helper, home, tagged = map(pathlib.Path, sys.argv[1:])
+def load(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+dvk = load(helper)
+app, _, _, _ = dvk.locations(home)
+entry = app / "code/Prototype/streamlit_app.py"
+entry.parent.mkdir(parents=True)
+fake_git = home / "git"
+trace = home / "git calls"
+fake_git.write_text('#!/bin/sh\n' + 'echo called >> "$TRACE"\nexit 1\n')
+fake_git.chmod(0o700)
+import os
+os.environ["TRACE"] = str(trace)
+os.environ["PATH"] = str(home) + os.pathsep + os.environ["PATH"]
+cli = types.ModuleType("streamlit.web.cli")
+sys.modules["streamlit.web.cli"] = cli
+def page():
+    assert sys.argv[sys.argv.index("--server.address") + 1] == "127.0.0.1"
+    assert sys.argv[sys.argv.index("--browser.gatherUsageStats") + 1] == "false"
+    version = load(tagged)
+    for _ in range(2):
+        assert version.active_application_version(entry) == "Actieve codeversie: versie-informatie niet beschikbaar"
+    assert not trace.exists()
+    assert subprocess.run(["git", "-C", str(entry.parent), "--version"]).returncode == 1
+    assert trace.read_text() == "called\n"
+    subprocess.run([sys.executable, "-c", "pass"], check=True)
+cli.main = page
+dvk.serve(home, entry, 8765)
+"""
+    tagged = tmp_path / "application_version.py"
+    tagged.write_bytes(dvk.git(REPO, "show", f"{dvk.RELEASE}:code/Prototype/dvk/application_version.py"))
+    subprocess.run([sys.executable, "-I", "-B", "-c", report, str(helper), str(home), str(tagged)],
+                   check=True)
+
+
+@pytest.fixture
+def installer_2_home(package, tmp_path, monkeypatch):
+    home = tmp_path / "user"
+    home.mkdir()
+    monkeypatch.setattr(dvk, "install_runtime", Mock())
+    dvk.install(package, home, "x86_64")
+    app, _, data, launcher = dvk.locations(home)
+    receipt = app / "manifest.json"
+    manifest = json.loads(receipt.read_text())
+    manifest["installer_version"] = 2
+    for name in dvk.INSTALLER_2_LAUNCHERS:
+        original = dvk.git(REPO, "show", f"0c84854ebbb640cef3a30eabb5e8703032c54dda:install/macos/{name}")
+        assert sha256(original).hexdigest() == dvk.INSTALLER_2_LAUNCHERS[name]
+        (launcher / name).write_bytes(original)
+        manifest["files"][name] = dvk.INSTALLER_2_LAUNCHERS[name]
+    receipt.write_text(json.dumps(manifest))
+    settings = home / ".config/dvk/settings.json"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(json.dumps({"sportlink_export_directory": str(data / "Sportlink-Exports")}))
+    preserved = {
+        app / "code/Prototype/dvk_v05.sqlite": b"synthetic database",
+        data / "Sportlink-Exports/Leden.csv": b"synthetic changed source",
+        data / "Config/sportlink.env": b"SPORTLINK_CLIENT_ID=synthetic-test-sentinel",
+        settings: settings.read_bytes(),
+        receipt: receipt.read_bytes(),
+        launcher / "Start-DVK.command": (launcher / "Start-DVK.command").read_bytes(),
+    }
+    for file, content in preserved.items():
+        file.write_bytes(content)
+    return home, launcher, preserved
+
+
+def test_installer_2_upgrade_is_atomic_and_repeatable(package, installer_2_home, monkeypatch):
+    home, launcher, preserved = installer_2_home
+    helper = launcher / "dvk_distribution.py"
+    real_replace = dvk.os.replace
+
+    def interrupt(source, dest):
+        if dest == helper:
+            raise OSError("synthetic interrupt just before commit")
+        real_replace(source, dest)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(dvk.os, "replace", interrupt)
+        with pytest.raises(OSError, match="interrupt"):
+            dvk.install(package, home, "x86_64")
+    assert dvk.checksum(helper) == dvk.INSTALLER_2_LAUNCHERS[helper.name]
+    assert (launcher / dvk.UPGRADE_MANIFEST).is_file()
+    dvk.install(package, home, "x86_64")
+    dvk.install(package, home, "x86_64")
+    assert dvk.checksum(helper) == dvk.checksum(package / helper.name)
+    assert dvk.install_runtime.call_args.kwargs["require_ready"]
+    assert all(file.read_bytes() == content for file, content in preserved.items())
+    assert dvk.read_manifest(launcher / dvk.UPGRADE_MANIFEST)["installer_version"] == 3
+
+
+@pytest.mark.parametrize("name", ["Start-DVK.command", "dvk_distribution.py", ".launcher-manifest.json"])
+def test_installer_2_upgrade_refuses_unknown_distribution_files(package, installer_2_home, name):
+    home, launcher, _ = installer_2_home
+    foreign = launcher / name
+    foreign.write_text("synthetic foreign content")
+    with pytest.raises(dvk.DistributionError):
+        dvk.install(package, home, "x86_64")
+    assert foreign.read_text() == "synthetic foreign content"
+
+
+def test_installer_2_upgrade_refuses_running_server(package, installer_2_home, monkeypatch):
+    home, launcher, _ = installer_2_home
+    (launcher / ".dvk-server.json").write_text("123")
+    verify = Mock(return_value=True)
+    monkeypatch.setattr(dvk, "listener_matches", verify)
+    with pytest.raises(dvk.DistributionError, match="Stop DVK"):
+        dvk.install(package, home, "x86_64")
+    assert not (launcher / dvk.UPGRADE_MANIFEST).exists()
+
+    assert verify.call_args.args[0] == 123
+    assert verify.call_args.args[1][:3] == ["-m", "streamlit", "run"]

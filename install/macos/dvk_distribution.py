@@ -21,7 +21,14 @@ import zipfile
 
 VERSION = "v0.5.0"
 RELEASE = "e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f"
-INSTALLER = 2
+INSTALLER = 3
+# Installer 3 reuses the ownership journal format and the exact locks from installer 2.
+RUNTIME_JOURNAL_VERSION = 2
+INSTALLER_2_LAUNCHERS = {
+    "Start-DVK.command": "32bdf3489eca9e34a31a2e57800460bf17f9e62b06c1d71e84b68051d63bfb63",
+    "dvk_distribution.py": "5e0ca8a5dacb39082a59b075caab607ddaad3494ff1c9b8f7b957eb82a36a975",
+}
+UPGRADE_MANIFEST = ".launcher-manifest.json"
 ARCHITECTURES = ("arm64", "x86_64")
 APP = "app/code/Prototype/"
 EXPORTS = ("Leden.csv", "Functies.csv", "Commissies.csv", "Teams.csv", "Overzicht per periode.csv")
@@ -202,12 +209,14 @@ def build(repository, tools, source, output, version, confirm, export_dates=None
     return output_zip
 
 
-def read_manifest(path):
+def read_manifest(path, installer_versions=(INSTALLER,)):
     if not regular(path):
         fail("Manifest ontbreekt of heeft een onverwacht bestandstype.")
     try:
         manifest = json.loads(path.read_text(encoding="utf-8"))
-        if (manifest["application_version"], manifest["release_commit"], manifest["installer_version"]) != (VERSION, RELEASE, INSTALLER):
+        if (manifest["application_version"], manifest["release_commit"]) != (VERSION, RELEASE) or (
+            manifest["installer_version"] not in installer_versions
+        ):
             fail("Het pakket hoort niet bij deze installatieversie.")
         hashes = manifest["files"]
         if not isinstance(hashes, dict) or not all(isinstance(v, str) and len(v) == 64 for v in hashes.values()):
@@ -385,9 +394,9 @@ for name, expected in json.loads(sys.argv[1]).items():
                       [*python, "-c", f"import {module}"], lock_fd, env)
 
 
-def install_runtime(target, requirement, arch, journal, lock_fd, log):
+def install_runtime(target, requirement, arch, journal, lock_fd, log, *, require_ready=False):
     expected = {"architecture": arch, "python": "3.13", "lock_sha256": checksum(requirement),
-                "path": str(target), "installer": INSTALLER}
+                "path": str(target), "installer": RUNTIME_JOURNAL_VERSION}
     if target.parent.resolve() != target.parent or target.parent.stat().st_uid != os.getuid():
         fail("De ontwikkelmap moet lokaal zijn en van dit gebruikersaccount zijn.")
     env = {name: os.environ[name] for name in ("HOME", "TMPDIR", "LANG") if name in os.environ}
@@ -402,10 +411,14 @@ def install_runtime(target, requirement, arch, journal, lock_fd, log):
             progress(log, "Bestaande DVK-runtime gevonden.")
             verify_runtime(python, requirement, lock_fd, env, log)
             return
+        if require_ready:
+            fail("De bestaande installer-2-runtime is onvoltooid. Rond die installatie eerst af.")
         progress(log, "Eigen onvoltooide DVK-runtime gevonden. Veilig opnieuw opbouwen…")
         # Rename before cleanup so an interruption leaves the final path free.
         with TemporaryDirectory(prefix=".dvk-recovery-", dir=target.parent) as recovery:
             target.rename(Path(recovery) / "runtime")
+    if require_ready:
+        fail("De bestaande installer-2-runtime ontbreekt. Rond die installatie eerst af.")
     with TemporaryDirectory(prefix=".dvk-runtime-", dir=target.parent) as workspace:
         staged = Path(workspace) / "runtime"
         staged.mkdir(mode=0o700)
@@ -446,6 +459,68 @@ def destination_for_settings(home, default):
     fail("Een bestaande DVK-exportmap is onleesbaar of wijkt af. Controleer Databronnen; de instelling is behouden.")
 
 
+def matches_hash(path, digest):
+    return digest is not None and regular(path) and checksum(path) == digest
+
+
+def launcher_hashes(manifest):
+    return {name: manifest["files"].get(name) for name in INSTALLER_2_LAUNCHERS}
+
+
+def app_hashes(manifest):
+    return {name: digest for name, digest in manifest["files"].items() if name.startswith(APP)}
+
+
+def verify_launcher_receipt(receipt, installed, expected_launchers):
+    if app_hashes(receipt) != app_hashes(installed) or launcher_hashes(receipt) != expected_launchers:
+        fail("Het overgangsmanifest wijkt af. De bestaande installatie is behouden.")
+
+
+def verify_upgrade(launcher, installed, incoming):
+    current = {name: incoming["files"][name] for name in INSTALLER_2_LAUNCHERS}
+    if launcher_hashes(installed) != INSTALLER_2_LAUNCHERS or any(
+        installed["files"].get(f"runtime-{arch}.txt") != incoming["files"][f"runtime-{arch}.txt"]
+        for arch in ARCHITECTURES
+    ):
+        fail("Het bestaande installer-2-manifest wijkt af. De installatie is behouden.")
+    if not matches_hash(launcher / "Start-DVK.command", current["Start-DVK.command"]):
+        fail("De bestaande Start-DVK.command ontbreekt of wijkt af. De installatie is behouden.")
+    helper = launcher / "dvk_distribution.py"
+    previous = matches_hash(helper, INSTALLER_2_LAUNCHERS[helper.name])
+    if not previous and not matches_hash(helper, current[helper.name]):
+        fail("De bestaande dvk_distribution.py ontbreekt of wijkt af. De installatie is behouden.")
+    receipt_path = launcher / UPGRADE_MANIFEST
+    has_receipt = os.path.lexists(receipt_path)
+    if has_receipt:
+        verify_launcher_receipt(read_manifest(receipt_path), installed, current)
+    elif not previous:
+        fail("Het overgangsmanifest ontbreekt. De installatie is behouden.")
+    return previous, has_receipt
+
+
+def replace_launcher(package, launcher, entry, has_receipt, log):
+    with lock(launcher / ".start.lock"):
+        legacy_command = ["-m", "streamlit", "run", str(entry), "--server.address", "127.0.0.1",
+                          "--server.port", str(PORT), "--server.headless", "true",
+                          "--browser.gatherUsageStats", "false"]
+        if listener_matches(server_pid(launcher / ".dvk-server.json"), legacy_command, PORT):
+            fail("Stop DVK in het oorspronkelijke startvenster en start de installer opnieuw.")
+        progress(log, "Bekende installer-2-launcher vervangen. Applicatie en lokale gegevens blijven behouden.")
+        # Publish the receipt first. The old launcher ignores it and remains usable
+        # until the single atomic replacement switches the installation to installer 3.
+        if not has_receipt and not deploy_file(package / "manifest.json", launcher / UPGRADE_MANIFEST):
+            fail("Er bestaat al een afwijkend overgangsmanifest. De installatie is behouden.")
+        with NamedTemporaryFile(dir=launcher, delete=False) as staged:
+            try:
+                source = package / "dvk_distribution.py"
+                staged.write(source.read_bytes())
+                staged.flush()
+                os.fsync(staged.fileno())
+                os.replace(staged.name, launcher / source.name)
+            finally:
+                Path(staged.name).unlink(missing_ok=True)
+
+
 def install(package, home, arch, log=None):
     progress(log, "Distributiepakket verifiëren…")
     manifest = verify_package(package)
@@ -454,17 +529,25 @@ def install(package, home, arch, log=None):
     source_folder = destination_for_settings(home, data / "Sportlink-Exports")
     private_directory(launcher)
     with lock(launcher / ".install.lock") as lock_fd:
+        installed = None
         if os.path.lexists(app):
-            installed = read_manifest(app / "manifest.json")
-            existing = verify_installed_app(app, installed)
-            expected = {p.removeprefix("app/"): h for p, h in manifest["files"].items() if p.startswith(APP)}
-            if existing != expected:
+            installed = read_manifest(app / "manifest.json", (2, INSTALLER))
+            verify_installed_app(app, installed)
+            if app_hashes(installed) != app_hashes(manifest):
                 fail("De bestaande installatie wijkt af. De app en database zijn behouden.")
-        for name in ("Start-DVK.command", "dvk_distribution.py"):
+        if installed and installed["installer_version"] == 2:
+            previous, has_receipt = verify_upgrade(launcher, installed, manifest)
+            install_runtime(runtime, package / f"runtime-{arch}.txt", arch,
+                            launcher / ".install-runtime.json", lock_fd, log, require_ready=True)
+            if previous:
+                replace_launcher(package, launcher, app / "code/Prototype/streamlit_app.py", has_receipt, log)
+            progress(log, "Installer 3 is actief. De bestaande applicatie en lokale gegevens zijn behouden.")
+            return
+        if os.path.lexists(launcher / UPGRADE_MANIFEST):
+            fail("Onverwacht overgangsmanifest. De installatie is behouden.")
+        for name in INSTALLER_2_LAUNCHERS:
             destination = launcher / name
-            if os.path.lexists(destination) and (
-                not regular(destination) or checksum(destination) != checksum(package / name)
-            ):
+            if os.path.lexists(destination) and not matches_hash(destination, manifest["files"][name]):
                 fail(f"Er bestaat al een afwijkende startvoorziening: {name}. Deze is behouden.")
         if data.resolve() != data or source_folder.resolve() != source_folder:
             fail("De voorgestelde DVK-datamap verwijst naar een andere locatie. Er is niets overschreven.")
@@ -502,12 +585,49 @@ def port_busy(port):
     return False
 
 
-def own_listener(pid, app, port):
+def server_arguments(helper, entry, port):
+    return [str(helper), "serve", str(entry), str(port)]
+
+
+def suppress_checkout_probe(entry):
+    checkout_probe = ["git", "-C", str(entry.parent), "rev-parse", "--show-toplevel"]
+
+    def audit(event, arguments):
+        if event == "subprocess.Popen" and arguments[0] == "git" and arguments[1] == checkout_probe:
+            raise FileNotFoundError("Git-versiedetectie is niet van toepassing op een distributie-installatie.")
+
+    sys.addaudithook(audit)
+
+
+def serve(home, entry, port):
+    app, _, _, _ = locations(home)
+    if entry != app / "code/Prototype/streamlit_app.py" or not 1 <= port <= 65535:
+        fail("Ongeldige DVK-startopdracht.")
+    suppress_checkout_probe(entry)
+    from streamlit.web.cli import main as streamlit_main
+
+    sys.argv = ["streamlit", "run", str(entry), "--server.address", "127.0.0.1",
+                "--server.port", str(port), "--server.headless", "true", "--browser.gatherUsageStats", "false"]
+    streamlit_main()
+
+
+def server_pid(state):
+    try:
+        return json.loads(state.read_text()) if regular(state) else None
+    except (OSError, ValueError):
+        return None
+
+
+def own_listener(pid, helper, entry, port):
+    return listener_matches(pid, server_arguments(helper, entry, port), port)
+
+
+def listener_matches(pid, expected_command, port):
     if type(pid) is not int or pid <= 0:
         return False
     command = subprocess.run(["/bin/ps", "-ww", "-p", str(pid), "-o", "command="],
                              capture_output=True, text=True)
-    if command.returncode or f"-m streamlit run {app}" not in command.stdout:
+    if command.returncode or not command.stdout.rstrip().endswith(" " + " ".join(expected_command)):
         return False
     listener = subprocess.run(
         ["/usr/sbin/lsof", "-nP", "-a", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-Fn"],
@@ -525,21 +645,29 @@ def is_healthy(url):
 
 def start(home, port=PORT):
     app, runtime, _, launcher = locations(home)
-    manifest = read_manifest(app / "manifest.json")
-    verify_installed_app(app, manifest)
+    installed = read_manifest(app / "manifest.json", (2, INSTALLER))
+    verify_installed_app(app, installed)
+    helper = launcher / "dvk_distribution.py"
+    manifest = installed
+    if installed["installer_version"] == 2:
+        manifest = read_manifest(launcher / UPGRADE_MANIFEST)
+        verify_launcher_receipt(manifest, installed, {
+            name: checksum(launcher / name) if regular(launcher / name) else None
+            for name in INSTALLER_2_LAUNCHERS
+        })
+    for name, digest in launcher_hashes(manifest).items():
+        if not matches_hash(launcher / name, digest):
+            fail("De bestaande startvoorziening wijkt af. Controleer de installatie.")
     entry = app / "code/Prototype/streamlit_app.py"
-    print(f"DVK {VERSION} · installer {INSTALLER}\nReleasecommit: {RELEASE}", flush=True)
+    print(f"DVK {manifest['application_version']} · installer {manifest['installer_version']}\n"
+          f"Releasecommit: {manifest['release_commit']}", flush=True)
     url = f"http://127.0.0.1:{port}"
     state = launcher / ".dvk-server.json"
     process = None
     try:
         with lock(launcher / ".start.lock"):
-            try:
-                previous = json.loads(state.read_text()) if regular(state) else None
-            except (OSError, ValueError):
-                previous = None
             if port_busy(port):
-                if not own_listener(previous, entry, port) or not is_healthy(url):
+                if not own_listener(server_pid(state), helper, entry, port) or not is_healthy(url):
                     fail(f"Poort {port} is bezet door een andere of niet-herkende toepassing.")
                 subprocess.run(["/usr/bin/open", url], check=True)
                 print("DVK draait al. Stop via Ctrl+C in het oorspronkelijke startvenster.")
@@ -548,16 +676,14 @@ def start(home, port=PORT):
             env = {name: value for name, value in os.environ.items()
                    if not name.startswith(("PYTHON", "STREAMLIT_")) and name != "SPORTLINK_CLIENT_ID"}
             process = subprocess.Popen(
-                [str(runtime / "bin/python"), "-I", "-B", "-m", "streamlit", "run", str(entry),
-                 "--server.address", "127.0.0.1", "--server.port", str(port),
-                 "--server.headless", "true", "--browser.gatherUsageStats", "false"],
+                [str(runtime / "bin/python"), "-I", "-B", *server_arguments(helper, entry, port)],
                 cwd=entry.parent, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
             for _ in range(120):
                 if process.poll() is not None:
                     fail("DVK kon niet starten. Controleer de installatie en of de poort vrij is.")
-                if is_healthy(url) and own_listener(process.pid, entry, port):
+                if is_healthy(url) and own_listener(process.pid, helper, entry, port):
                     break
                 time.sleep(0.25)
             else:
@@ -647,6 +773,8 @@ def main():
             build_interactive(home, tools)
         elif action == "start":
             start(home)
+        elif action == "serve":
+            serve(home, Path(sys.argv[2]), int(sys.argv[3]))
         else:
             fail("Onbekende DVK-installatiehandeling.")
     except DistributionError as error:
