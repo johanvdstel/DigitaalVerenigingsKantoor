@@ -171,7 +171,8 @@ def test_export_publication_cancellation_failure_and_restart(sources, monkeypatc
     with pytest.raises(ExportFileError, match="Bevestig"):
         publish_export_set(folder, files, confirmed=False, expected_state=before)
     assert destination_state(folder) == before
-    original_replace = Path.replace
+    from dvk import export_set
+    original_replace = export_set._replace
 
     for exception in (OSError("synthetic disk failure"), KeyboardInterrupt()):
         def fail_third(path, target):
@@ -182,7 +183,7 @@ def test_export_publication_cancellation_failure_and_restart(sources, monkeypatc
             return original_replace(path, target)
 
         with monkeypatch.context() as patch:
-            patch.setattr(Path, "replace", fail_third)
+            patch.setattr(export_set, "_replace", fail_third)
             expected = ExportFileError if isinstance(exception, OSError) else KeyboardInterrupt
             with pytest.raises(expected):
                 publish_export_set(folder, files, confirmed=True, expected_state=before)

@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .football_participation import is_bond_team_player
-from .sportlink_exports import EXPORT_FILENAMES, default_export_directory, export_path, read_export_text, export_access
+from .sportlink_exports import EXPORT_FILENAMES, default_export_directory, export_path, read_export_text, export_access, is_export_name
 from contextlib import ExitStack
 from .model import DutyPolicy, DutyPosition, Membership, Person, RoleAssignment, SportlinkDutyRegistration
 
@@ -179,7 +179,7 @@ class SportlinkRealDataAdapter:
             return self.read_rows(directory / EXPORT_FILENAMES[dataset] if path is None else path, dataset)
 
         disk_sources = [path for path in (*paths, duty_path)
-                        if isinstance(path, (str, Path)) and Path(path).name in EXPORT_FILENAMES.values()]
+                        if isinstance(path, (str, Path)) and is_export_name(Path(path))]
         folders = {Path(path).parent.resolve() for path in disk_sources}
         if directory is not None:
             folders.add(directory.resolve())

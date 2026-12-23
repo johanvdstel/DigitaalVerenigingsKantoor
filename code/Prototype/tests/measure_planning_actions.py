@@ -73,7 +73,7 @@ finally:
         profile_json.dump({'script_ms':(profile_time.perf_counter()-_started)*1000},_out)
 """.replace('PROFILE_DIRECTORY', repr(directory))
         target.write_text(header + 'try:\n' + textwrap.indent(body, '    ') + footer)
-        with (patch.dict(os.environ, {"HOME": directory}),
+        with (patch.dict(os.environ, {"HOME": directory, "USERPROFILE": directory}),
               patch("dvk.shift_catalog.load_shift_catalog", lambda: catalog),
               patch.object(element_tree, 'get_widget_state', preserving_editors(element_tree.get_widget_state)),
               patch('dvk.local_csv_sources.read_export_text', read),

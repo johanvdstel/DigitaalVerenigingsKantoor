@@ -1,0 +1,43 @@
+name: DVK Windows x64
+on:
+  pull_request:
+    paths: ['code/Prototype/**', '.github/workflows/dvk-windows.yml']
+  push:
+    branches: [main]
+    paths: ['code/Prototype/**', '.github/workflows/dvk-windows.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: code/Prototype
+    env:
+      PYTHONUTF8: '1'
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: 'false'
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.17'
+          architecture: x64
+      - run: python -m pip install -e ".[test]" "streamlit==1.68.0"
+      - name: Start Streamlit on loopback
+        run: |
+          $server = Start-Process python -ArgumentList "-m streamlit run streamlit_app.py --server.headless true --server.address 127.0.0.1 --server.port 8765" -PassThru
+          try {
+            for ($i=0; $i -lt 30; $i++) {
+              if ($server.HasExited) { throw "Streamlit stopped" }
+              try {
+                if ((Invoke-RestMethod http://127.0.0.1:8765/_stcore/health -TimeoutSec 2) -eq 'ok') { return }
+              } catch { }
+              Start-Sleep 1
+            }
+            throw "Streamlit startup timeout"
+          } finally {
+            if (!$server.HasExited) { $server.Kill() }
+          }
+      - run: python -m pytest -q --tb=short

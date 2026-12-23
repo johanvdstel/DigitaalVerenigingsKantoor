@@ -54,7 +54,7 @@ def test_empty_install_adopts_external_rules_in_both_entry_orders(sources, tmp_p
     app.button(key=f"nav-{first}").click().run()
     assert not app.exception
     session, revision = current(db)
-    assert session is None and revision.classification_csv == path.read_text() and revision.loaded_at
+    assert session is None and revision.classification_csv == path.read_bytes().decode("utf-8-sig") and revision.loaded_at
     assert not any(kind in ("program", "volunteers") for kind, _ in calls)
     app.button(key="nav-sources").click().run()
     assert any(str(path) in caption.value for caption in app.caption)

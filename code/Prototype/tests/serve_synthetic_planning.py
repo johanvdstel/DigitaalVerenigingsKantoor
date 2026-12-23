@@ -129,7 +129,7 @@ _probe_outcome='rerun-or-error'
         subprocess.run([sys.executable,"-B","-m","streamlit","run",str(target),
                         "--server.address","127.0.0.1","--server.port",str(port),
                         "--server.headless","true","--browser.gatherUsageStats","false",
-                        "--server.fileWatcherType","none"],check=True, env=os.environ | {"HOME": directory, "SPORTLINK_CLIENT_ID": "synthetic-browser"})
+                        "--server.fileWatcherType","none"],check=True, env=os.environ | {"HOME": directory, "USERPROFILE": directory, "SPORTLINK_CLIENT_ID": "synthetic-browser"})
 
 
 if __name__ == "__main__":

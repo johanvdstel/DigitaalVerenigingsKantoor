@@ -7,8 +7,8 @@ Doel: de CKC Ledendienstplanner zelfstandig met DVK laten werken, niet als softw
 | Fase | Inhoud | Status |
 |---|---|---|
 | W1 | Inventarisatie, compatibiliteitsanalyse en besluiten | Integraal geaccepteerd |
-| W2 | Windows-compatibiliteit | Gepland |
-| W3 | Zelfstandige installatievoorziening | Gepland |
+| W2 | Windows-compatibiliteit | Technisch geaccepteerd; zie [W2-acceptatieverslag](W2-acceptatieverslag.md) |
+| W3 | Zelfstandige installatievoorziening | Na RPA-bronvernieuwing en Windows-verificatie |
 | W4 | Maximale technische verificatie vooraf en releasebesluit | Gepland |
 | W5 | Gebruikersmateriaal en operationele voorbereiding (parallel mogelijk) | Gepland |
 | W6 | Operationele installatie bij Dennis | Gepland |
@@ -16,7 +16,7 @@ Doel: de CKC Ledendienstplanner zelfstandig met DVK laten werken, niet als softw
 | W8 | Zelfstandig operationeel gebruik | Gepland |
 | W9 | Evaluatie en formele acceptatie | Gepland |
 
-GO-poorten: na W1 technische richting; na W4 geïntegreerde release voor Dennis; na W9 operationele acceptatie. W2.4 heeft bovendien een afzonderlijk technisch ontwerpbesluit. Geen implementatie zonder expliciete opdracht.
+GO-poorten: na W1 technische richting; na W4 geïntegreerde release voor Dennis; na W9 operationele acceptatie. W2 is proportioneel uitgevoerd als één technische opdracht; geen afzonderlijke W2.4-poort. Geen implementatie zonder expliciete opdracht.
 
 Windows-CI, Ubuntu- en macOS-regressies zijn vereist. Onafhankelijke interactieve Windows x86-64-proef heeft voorkeur, maar is geen absolute voorwaarde. Bij ontbreken daarvan expliciet restrisico beoordelen; Johan kan fysiek begeleiden met projectchat op zijn Mac. Direct installeren met actuele CKC-bronnen, zonder synthetische testfase op de computer van Dennis. Eventuele problemen gericht corrigeren; clean re-install mogelijk met behoud of veilige backup van waardevolle lokale gegevens.
 

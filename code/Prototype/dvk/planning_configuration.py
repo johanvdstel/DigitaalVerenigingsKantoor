@@ -30,14 +30,16 @@ class ConfigurationRevision:
 def provision_classifications(directory):
     text = files("dvk").joinpath("configuration", "function_classification_template.csv").read_text(encoding="utf-8")
     FunctionClassifier.from_text(text)
-    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as staged:
-        path = Path(staged.name)
-        try:
+    path = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as staged:
+            path = Path(staged.name)
             staged.write(text)
             staged.flush()
             os.fsync(staged.fileno())
-            os.link(path, directory / CLASSIFICATIONS)
-        finally:
+        os.link(path, directory / CLASSIFICATIONS)
+    finally:
+        if path is not None:
             path.unlink(missing_ok=True)
 
 

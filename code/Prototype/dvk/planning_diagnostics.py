@@ -31,7 +31,12 @@ _STAGES = {
 
 
 def output_path():
-    return Path(tempfile.gettempdir()) / "dvk-planning-profile.jsonl"
+    folder = Path(tempfile.gettempdir())
+    if os.name == "nt":
+        # Python 3.13 translates 0700 on mkdir into a private Windows ACL.
+        folder = folder / "dvk-planning"
+        folder.mkdir(mode=0o700, exist_ok=True)
+    return folder / "dvk-planning-profile.jsonl"
 
 
 def summarize(profile):

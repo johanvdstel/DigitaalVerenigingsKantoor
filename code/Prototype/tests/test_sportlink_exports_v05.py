@@ -206,7 +206,7 @@ def test_gitignore_protects_exports_without_hiding_accepted_fixtures(ignorecase)
     kept = ["code/Prototype/testdata/v03_import/members.csv", "code/Prototype/testdata/v03_import/teams.csv",
             "code/Prototype/dvk/configuration/function_classification.csv"]
     result = subprocess.run(["git", "-c", f"core.ignorecase={ignorecase}", "check-ignore", "--no-index", "--stdin"],
-                            input="\n".join(ignored + kept) + "\n", text=True, capture_output=True,
+                            input=("\n".join(ignored + kept) + "\n").encode(), capture_output=True,
                             cwd=ROOT.parents[1], check=False)
     assert result.returncode == 0
-    assert set(result.stdout.splitlines()) == set(ignored)
+    assert set(result.stdout.decode().splitlines()) == set(ignored)
