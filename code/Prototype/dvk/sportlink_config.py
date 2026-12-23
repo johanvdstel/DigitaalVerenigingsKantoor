@@ -20,7 +20,7 @@ def load_sportlink_client_id() -> str:
 
     message = (
         "Sportlink Programma en Vrijwilligers zijn niet beschikbaar. "
-        f"Controleer of ~/{_CONFIG_PATH} een geldige, niet-lege instelling "
+        f"Controleer of ~/{_CONFIG_PATH.as_posix()} een geldige, niet-lege instelling "
         "voor SPORTLINK_CLIENT_ID bevat."
     )
     try:

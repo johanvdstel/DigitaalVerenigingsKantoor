@@ -20,9 +20,12 @@ _move.restype = wintypes.BOOL
 def directory_access(directory, writing):
     # All participants request FILE_LIST_DIRECTORY. Readers share read access;
     # writers deny it. Windows checks both directions on the actual directory.
-    FILE_LIST_DIRECTORY, FILE_SHARE_READ = 1, 1
+    FILE_LIST_DIRECTORY, FILE_SHARE_READ, FILE_SHARE_WRITE = 1, 1, 2
+    # Moving children needs write sharing on the parent. Deny only the
+    # directory read requested by every DVK participant during publication.
+    sharing = FILE_SHARE_WRITE | (0 if writing else FILE_SHARE_READ)
     OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS = 3, 0x02000000
-    handle = _open(str(directory), FILE_LIST_DIRECTORY, 0 if writing else FILE_SHARE_READ,
+    handle = _open(str(directory), FILE_LIST_DIRECTORY, sharing,
                    None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None)
     if handle == wintypes.HANDLE(-1).value:
         raise ctypes.WinError(ctypes.get_last_error())

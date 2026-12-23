@@ -96,7 +96,7 @@ def test_read_only_directory(tmp_path):
     if os.name == "nt":
         # Restrict only this empty synthetic directory, restore inheritance below.
         user = subprocess.check_output(["whoami"], text=True).strip()
-        subprocess.run(["icacls", str(folder), "/inheritance:r", "/grant:r", user + ":(RX)"], check=True)
+        subprocess.run(["icacls", str(folder), "/deny", user + ":(WD,AD)"], check=True)
     else:
         folder.chmod(0o500)
     try:
