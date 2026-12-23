@@ -30,10 +30,16 @@ def test_profile_records_timings_and_never_arguments_or_error_contents(tmp_path,
     if os.name == "nt":
         # Windows stat reports synthetic mode bits. Inspect actual access rules.
         script = """
+        $ErrorActionPreference = "Stop"
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
         $acl = [System.IO.File]::GetAccessControl($env:DVK_TEST_FILE)
+        $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
         $allowed = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
-            Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Value })
+            Where-Object AccessControlType -eq Allow | ForEach-Object {
+                # CPython mkdir(0700) grants OWNER RIGHTS (S-1-3-4).
+                if ($_.IdentityReference.Value -eq 'S-1-3-4') { $owner }
+                else { $_.IdentityReference.Value }
+            })
         if ($user -notin $allowed -or ($allowed | Where-Object { $_ -notin $user,'S-1-5-32-544','S-1-5-18' })) { exit 1 }
         """
         subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True,
