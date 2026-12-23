@@ -75,10 +75,20 @@ def destination_state(folder):
 
 def _durable_write(path, data):
     with path.open("wb") as target:
-        os.fchmod(target.fileno(), 0o600)
+        if os.name != "nt":
+            os.fchmod(target.fileno(), 0o600)
         target.write(data)
         target.flush()
         os.fsync(target.fileno())
+
+
+def _replace(source, target):
+    if os.name == "nt":
+        from .windows_exports import replace_through
+        replace_through(source, target)
+    else:
+        source.replace(target)
+        _sync_directory(target.parent)
 
 
 def _sync_directory(folder):
@@ -91,8 +101,7 @@ def _sync_directory(folder):
 
 def _finish(folder, stage):
     retired = folder / f".dvk-export-cleanup-{uuid4().hex}"
-    stage.replace(retired)
-    _sync_directory(folder)
+    _replace(stage, retired)
     shutil.rmtree(retired)
 
 
@@ -130,19 +139,22 @@ def _restore(folder, stage):
             if current[name] == previous:
                 continue
             if previous is None:
-                (folder / name).unlink()
+                if os.name == "nt":
+                    _replace(folder / name, stage / f"discard-{index}")
+                else:
+                    (folder / name).unlink()
+                    _sync_directory(folder)
             else:
                 replacement = stage / "restore"
                 _durable_write(replacement, (stage / f"old-{index}").read_bytes())
-                replacement.replace(folder / name)
-            _sync_directory(folder)
+                _replace(replacement, folder / name)
     _finish(folder, stage)
 
 
 def recover_export_set(folder):
     with export_access(folder, writing=True):
         stage = folder / EXPORT_TRANSACTION
-        if stage.is_symlink() or not stage.is_dir():
+        if stage.is_symlink() or (os.name == "nt" and getattr(stage, "is_junction", lambda: False)()) or not stage.is_dir():
             raise ExportFileError("Geen geldige onafgeronde DVK-exportvervanging gevonden.")
         _restore(folder, stage)
 
@@ -173,17 +185,15 @@ def publish_export_set(folder: Path, exports, *, confirmed, expected_state):
                         raise ExportFileError("De doelbestanden zijn gewijzigd. Controleer opnieuw.")
                     _durable_write(stage / f"old-{index}", previous)
             _durable_write(stage / "prepared", json.dumps({"old": old, "new": new}).encode())
-            (stage / "prepared").replace(stage / "journal.json")
-            _sync_directory(stage)
-            _sync_directory(folder)
+            _replace(stage / "prepared", stage / "journal.json")
+            if os.name != "nt":
+                _sync_directory(folder)
             for index, name in enumerate(old):
                 if _digest(folder / name) != old[name]:
                     raise ExportFileError("De doelbestanden zijn gewijzigd. Controleer de exportmap.")
-                (stage / f"new-{index}").replace(folder / name)
-                _sync_directory(folder)
+                _replace(stage / f"new-{index}", folder / name)
             _durable_write(stage / "published", b"")
-            (stage / "published").replace(stage / "committed")
-            _sync_directory(stage)
+            _replace(stage / "published", stage / "committed")
         except (ValueError, OSError):
             try:
                 _restore(folder, stage)

@@ -15,6 +15,8 @@ def synthetic_home(tmp_path, monkeypatch):
     from dvk.vrijwilligers_client import SportlinkVrijwilligersClient
     home = tmp_path / "synthetic-home"
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    assert Path.home() == home
     monkeypatch.setenv("SPORTLINK_CLIENT_ID", "synthetic-test-only")
     folder = home / "Development" / "DVK-Data" / "Sportlink-Exports"
     folder.mkdir(parents=True)

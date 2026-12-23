@@ -1,8 +1,7 @@
 """Local file locations only; no CSV transformation or automatic import."""
 from __future__ import annotations
 
-from contextlib import contextmanager
-from fcntl import flock, LOCK_EX, LOCK_NB, LOCK_SH
+from contextlib import contextmanager, ExitStack
 
 import json
 import os
@@ -91,13 +90,17 @@ def export_location_hint(datasets: Iterable[str] = EXPORT_FILENAMES) -> str:
             "Gebruik Brongegevens vernieuwen na het vervangen van exports.")
 
 
+def is_export_name(path):
+    return any(Path(path.name) == Path(name) for name in EXPORT_FILENAMES.values())
+
+
 def read_export_text(dataset: str, explicit_path: str | Path | None = None) -> str:
     path = export_path(dataset, explicit_path)
     try:
         if not path.is_file():
             path.stat()  # Preserve the distinction between missing and unreadable.
             raise OSError
-        if path.name in EXPORT_FILENAMES.values():
+        if is_export_name(path):
             with export_access(path.parent):
                 return path.read_text(encoding="utf-8-sig")
         return path.read_text(encoding="utf-8-sig")
@@ -119,17 +122,20 @@ EXPORT_TRANSACTION = ".dvk-export-transaction"
 
 @contextmanager
 def export_access(directory: Path, *, writing=False):
-    try:
-        descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
-    except OSError as exc:
-        raise ExportFileError(f"Exportmap is niet toegankelijk: {directory}") from exc
-    try:
+    with ExitStack() as stack:
         try:
-            flock(descriptor, (LOCK_EX if writing else LOCK_SH) | LOCK_NB)
+            if os.name == "nt":
+                from .windows_exports import directory_access
+                stack.enter_context(directory_access(directory, writing))
+            else:
+                from fcntl import flock, LOCK_EX, LOCK_NB, LOCK_SH
+                descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+                stack.callback(os.close, descriptor)
+                flock(descriptor, (LOCK_EX if writing else LOCK_SH) | LOCK_NB)
         except OSError as exc:
-            raise ExportFileError("Een andere DVK-handeling gebruikt deze exportmap. Probeer opnieuw.") from exc
+            if isinstance(exc, BlockingIOError) or getattr(exc, "winerror", None) == 32:
+                raise ExportFileError("Een andere DVK-handeling gebruikt deze exportmap. Probeer opnieuw.") from exc
+            raise ExportFileError(f"Exportmap is niet toegankelijk: {directory}") from exc
         if not writing and os.path.lexists(directory / EXPORT_TRANSACTION):
             raise ExportFileError("Een exportvervanging is niet afgerond. Herstel de bestanden via Databronnen.")
         yield
-    finally:
-        os.close(descriptor)
