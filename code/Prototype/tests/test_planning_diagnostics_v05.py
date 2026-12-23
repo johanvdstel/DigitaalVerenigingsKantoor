@@ -40,7 +40,15 @@ def test_profile_records_timings_and_never_arguments_or_error_contents(tmp_path,
                 if ($_.IdentityReference.Value -eq 'S-1-3-4') { $owner }
                 else { $_.IdentityReference.Value }
             })
-        if ($user -notin $allowed -or ($allowed | Where-Object { $_ -notin $user,'S-1-5-32-544','S-1-5-18' })) { exit 1 }
+        # Elevated runners may own files through the Administrators group.
+        $admins = 'S-1-5-32-544'
+        if ($owner -notin $user,$admins) { throw "Unexpected owner: $owner" }
+        if ($owner -notin $allowed) { throw "Missing owner access: $allowed" }
+        foreach ($sid in $allowed) {
+            if ($sid -notin $user,$admins,'S-1-5-18') { throw "Unexpected access: $sid" }
+        }
+        # Check effective access under the running account, including group membership.
+        [System.IO.File]::Open($env:DVK_TEST_FILE, 'Open', 'ReadWrite').Dispose()
         """
         subprocess.run(["powershell", "-NoProfile", "-Command", script], check=True,
                        env=os.environ | {"DVK_TEST_FILE": str(target)})
