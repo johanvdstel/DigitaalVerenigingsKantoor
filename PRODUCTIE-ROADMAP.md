@@ -1,8 +1,10 @@
 # DVK — Productieroadmap
 
+**Actuele status 23 december 2026:** W1 integraal geaccepteerd; zie [W1-acceptatieverslag](docs/W1-acceptatieverslag.md) en [Windows-pilot W1–W9](docs/windows-installatie-pilot.md). W2.1 is de volgende technische stap na documentaire afsluiting en afzonderlijke uitvoeringsvrijgave. Native Windows x86-64, behoud bronveiligheid, Windows-CI en macOS-regressies. RPA-bronvernieuwing loopt parallel, met als streven één nieuwe operationele release; geen BL-13-writeback. Onafhankelijke interactieve Windows-proef is wenselijk maar niet verplicht; bij Dennis direct operationele installatie met actuele CKC-bronnen, zo nodig fysiek begeleid door Johan. PR #78 blijft draft; I4/I5 niet als afgerond aangemerkt. Historische voortgangsnotities blijven momentopnamen.
+
 ## Actuele koers
 
-Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
+Consolidatie (afgerond) → macOS-installatieafronding en parallel Windows-compatibiliteit / RPA-bronvernieuwing → geïntegreerde operationele release en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
 
 ### Hosting en architectuurbesluit
 
@@ -19,7 +21,7 @@ Hostingtechnologie, databasearchitectuur, IAM-oplossing, containertechnologie en
 | Back-up en herstel | Aangewezen eigenaar, hersteldoelen en aantoonbare restoreproef. |
 | Operationeel beheer | Monitoring, signalering, incidentafhandeling, beheer van releases en duidelijke support- en overdrachtsafspraken. |
 
-De Windows-pilot betreft de bestaande planner en gaat vooraf aan BL-13a. BL-13b is de begeleide RPA-pilot. Productiegereedheid en een afzonderlijk akkoord gaan vooraf aan beheerde BL-13c-uitvoering. Toekomstige Sportlink-mutaties vereisen menselijke goedkeuring van de indelingen én een afzonderlijke uitvoerbevestiging. Na uitvoering loopt terugdraaien via bestaande Sportlink-functionaliteit.
+De Windows-pilot betreft de bestaande planner, inclusief beoogde RPA-bronvernieuwing, en gaat vooraf aan BL-13a. BL-13b is de begeleide RPA-pilot. Productiegereedheid en een afzonderlijk akkoord gaan vooraf aan beheerde BL-13c-uitvoering. Toekomstige Sportlink-mutaties vereisen menselijke goedkeuring van de indelingen én een afzonderlijke uitvoerbevestiging. Na uitvoering loopt terugdraaien via bestaande Sportlink-functionaliteit.
 
 **Geldende release:** [DVK Prototype v0.5.0](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/releases/tag/v0.5.0) is functioneel geaccepteerd. De tag wijst naar `e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f`. Nieuwe werkzaamheden vertrekken vanaf gecontroleerd `main`.
 
@@ -27,7 +29,7 @@ De Windows-pilot betreft de bestaande planner en gaat vooraf aan BL-13a. BL-13b 
 
 ## Actuele vervolgvolgorde (8 december 2026)
 
-Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
+Consolidatie (afgerond) → macOS-installatieafronding en parallel Windows-compatibiliteit / RPA-bronvernieuwing → geïntegreerde operationele release en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
 
 Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
 

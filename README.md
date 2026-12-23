@@ -1,5 +1,7 @@
 # Digitaal Verenigingskantoor
 
+**Actuele status 23 december 2026:** W1 integraal geaccepteerd; zie [W1-acceptatieverslag](docs/W1-acceptatieverslag.md) en [Windows-pilot W1–W9](docs/windows-installatie-pilot.md). W2.1 is de volgende technische stap na documentaire afsluiting en afzonderlijke uitvoeringsvrijgave. Native Windows x86-64, behoud bronveiligheid, Windows-CI en macOS-regressies. RPA-bronvernieuwing loopt parallel, met als streven één nieuwe operationele release; geen BL-13-writeback. Onafhankelijke interactieve Windows-proef is wenselijk maar niet verplicht; bij Dennis direct operationele installatie met actuele CKC-bronnen, zo nodig fysiek begeleid door Johan. PR #78 blijft draft; I4/I5 niet als afgerond aangemerkt. Historische voortgangsnotities blijven momentopnamen.
+
 ## Wegwijzer
 
 - **Dagelijks plannen:** [Gebruikershandleiding Ledendiensten](docs/gebruikershandleiding-ledendiensten.md).
@@ -19,7 +21,7 @@ De repository blijft tijdens prototype en ontwikkeling bewust openbaar. Operatio
 
 ## Actuele vervolgvolgorde (8 december 2026)
 
-Consolidatie → Windows-installatie en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
+Consolidatie (afgerond) → macOS-installatieafronding en parallel Windows-compatibiliteit / RPA-bronvernieuwing → geïntegreerde operationele release en praktijkpilot bij de CKC-planner → BL-13a haalbaarheid → BL-13b begeleide pilot → productiegereedheid → BL-13c beheerde productie-uitvoering.
 
 Consolidatie omvat branches, repositorystructuur, verouderde code, tests en historische fixtures, documentatie, lokale omgevingen en GitHub-inrichting. Codex inventariseert read-only en analyseert afhankelijkheden; ChatGPT maakt voorstel; CKC beslist expliciet behouden/archiveren/verwijderen; Codex voert uitsluitend goedgekeurde wijzigingen uit; regressie en passende functionele verificatie; afzonderlijke GO/NO-GO. Geen opportunistische refactoring of ongeautoriseerde testverwijdering. RPA vereist afzonderlijke uitvoerbevestiging; terugdraaien na uitvoering via Sportlink. Geen productieacceptatie of schrijfrechten verleend.
 

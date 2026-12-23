@@ -1,13 +1,23 @@
 # Windows-installatie en praktijkpilot
 
-**Concept voor de afzonderlijke CKC-pilot na consolidatie.** Maak deze handleiding definitief na verificatie op de Windows-computer van de planner.
+**Aanpak geaccepteerd op 23 december 2026.** Zie [W1-acceptatieverslag](W1-acceptatieverslag.md). Dit is een plan, nog geen definitieve installatiehandleiding.
 
-**Open vóór de pilot:** de huidige toepassing importeert POSIX-bestandsvergrendeling (`fcntl`) bij het opstarten. De vergrendeling gebruikt ook `os.O_DIRECTORY`. Een normale Windows-Python-installatie kan daardoor de applicatie niet starten. Kies en verifieer vooraf een ondersteunde uitvoeromgeving of een gelijkwaardige Windows-vergrendeling. Behoud de bescherming van gelijktijdige bronlezing en bronvervanging. De Mac-proef geldt als installatiebewijs op macOS.
+Doel: de CKC Ledendienstplanner zelfstandig met DVK laten werken, niet als softwaretester. Native Windows 11 x86-64. Johan begeleidt installatie, opleiding en acceptatie; de planner heeft geen GitHub of ChatGPT nodig.
 
-1. Leg vast welke versie en Git-commit op de pilotcomputer draaien. Houd een bestaande installatie en database intact.
-2. Controleer een aparte lokale installatiemap, de Python-omgeving en de Streamlit-startprocedure met de vereisten uit de [technische handleiding](../code/Prototype/README.md).
-3. Valideer de eigen exportmap, externe dienstencatalogus, functieclassificatie en lokale Sportlink-instelling. Bewaar operationele gegevens en geheimen buiten Git.
-4. Start DVK en controleer de actieve codeversie. Verifieer een nieuwe planning, hervatten, kandidaatbeoordeling, tijdelijk indelen, individuele correctie en bronmeldingen volgens de [gebruikershandleiding](gebruikershandleiding-ledendiensten.md).
-5. Leg de werkende stappen, bevindingen en het besluit van de CKC-planner vast. Werk pas daarna de definitieve Windows-instructies bij.
+| Fase | Inhoud | Status |
+|---|---|---|
+| W1 | Inventarisatie, compatibiliteitsanalyse en besluiten | Integraal geaccepteerd |
+| W2 | Windows-compatibiliteit | Gepland |
+| W3 | Zelfstandige installatievoorziening | Gepland |
+| W4 | Maximale technische verificatie vooraf en releasebesluit | Gepland |
+| W5 | Gebruikersmateriaal en operationele voorbereiding (parallel mogelijk) | Gepland |
+| W6 | Operationele installatie bij Dennis | Gepland |
+| W7 | Opleiding en begeleid gebruik | Gepland |
+| W8 | Zelfstandig operationeel gebruik | Gepland |
+| W9 | Evaluatie en formele acceptatie | Gepland |
 
-De pilot toetst de bestaande planner. BL-13a en latere RPA-uitvoering hebben eigen besluitmomenten.
+GO-poorten: na W1 technische richting; na W4 geïntegreerde release voor Dennis; na W9 operationele acceptatie. W2.4 heeft bovendien een afzonderlijk technisch ontwerpbesluit. Geen implementatie zonder expliciete opdracht.
+
+Windows-CI, Ubuntu- en macOS-regressies zijn vereist. Onafhankelijke interactieve Windows x86-64-proef heeft voorkeur, maar is geen absolute voorwaarde. Bij ontbreken daarvan expliciet restrisico beoordelen; Johan kan fysiek begeleiden met projectchat op zijn Mac. Direct installeren met actuele CKC-bronnen, zonder synthetische testfase op de computer van Dennis. Eventuele problemen gericht corrigeren; clean re-install mogelijk met behoud of veilige backup van waardevolle lokale gegevens.
+
+Streef naar één nieuwe release met Windows-compatibiliteit en parallel ontwikkelde RPA-bronvernieuwing. Geen BL-13-writeback. Controleer versie/commit, pakketintegriteit, lokale runtime, bronmap, dienstencatalogus, functieclassificatie en afzonderlijke Sportlink-configuratie. Bewaar gegevens en geheimen buiten Git. Controleer normale start/herstart, Edge, performance en schermindeling tijdens gebruik; begeleid nieuwe planning, hervatten, kandidaatbeoordeling, tijdelijk indelen, correcties en no-showmanagement volgens de [gebruikershandleiding](gebruikershandleiding-ledendiensten.md). Leg bevindingen en acceptatie vast. Spreek eigenaarschap, backup/herstel, bronbeheer en pilotduur af vóór ingebruikname.
