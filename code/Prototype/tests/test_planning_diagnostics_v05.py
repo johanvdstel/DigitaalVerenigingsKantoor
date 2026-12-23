@@ -31,7 +31,7 @@ def test_profile_records_timings_and_never_arguments_or_error_contents(tmp_path,
         # Windows stat reports synthetic mode bits. Inspect actual access rules.
         script = """
         $user = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $acl = Get-Acl -LiteralPath $env:DVK_TEST_FILE
+        $acl = [System.IO.File]::GetAccessControl($env:DVK_TEST_FILE)
         $allowed = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) |
             Where-Object AccessControlType -eq Allow | ForEach-Object { $_.IdentityReference.Value })
         if ($user -notin $allowed -or ($allowed | Where-Object { $_ -notin $user,'S-1-5-32-544','S-1-5-18' })) { exit 1 }
