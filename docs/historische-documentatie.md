@@ -64,3 +64,8 @@ De [vrijgegeven baseline](../README.md) en geldende [functionele afspraken](../c
 
 - [Canoniek informatiemodel](informatiemodel/README.md)
 - [Werkstroom Ledendiensten en vrijwilligersbeleid](DVK%20%E2%80%93%20Werkstroom%20Ledendiensten%20%26%20Vrijwilligersbeleid/README.md)
+
+## Sportlink-RPA A3
+
+- [Historische A3-referentie](historisch/DVK-RPA-A3/README.md) — definitieve proefcode, runtime en reconstructie.
+- [Historisch acceptatiebewijs](historisch/DVK-RPA-A3/ACCEPTATIE.md) en [hashmanifest](historisch/DVK-RPA-A3/SHA256SUMS).
