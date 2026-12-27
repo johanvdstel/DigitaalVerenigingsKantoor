@@ -1,6 +1,6 @@
 # DVK A4 — Integratie RPA-bronvernieuwing
 
-Status 27 december 2026: A4.0, A4.1 en A4.2 geaccepteerd door CKC; A4.3 implementatieplanning, A4.4 uitvoering en A4.5 acceptatie nog open. Dit is een ontwerpcontract, geen bewijs van gerealiseerde functionaliteit. Baseline main ee82d538adf49821e6e3fa7edecad299208a681d (W2, PR #80); release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
+Status 27 december 2026: A4.0, A4.1 en A4.2 geaccepteerd door CKC; A4.3 geaccepteerd; A4.4.1a en A4.4.1b geaccepteerd; A4.4.1c documentaire afronding in PR #82, merge nog niet geautoriseerd; verdere uitvoering en A4.5 open. Dit is een ontwerpcontract, geen bewijs van gerealiseerde functionaliteit. Baseline main ee82d538adf49821e6e3fa7edecad299208a681d (W2, PR #80); release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
 
 ## A4.0 — A3 referentie
 A1 inventarisatie, A2 compatibiliteit en A3 Playwright-proef afgerond. A3 geaccepteerd 24 december 2026. Koude start: Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58; één interactieve login, vijf exports (663/136/145/463/663 records), 73,4 seconden, seizoen 2026/2027, logout en sluiting. Dit zijn waarnemingen, geen vaste acceptatienormen. A3 stelde zoekfilters in maar niet expliciet alle exportkolommen; onafhankelijkheid van gebruikersinstellingen is nog onbewezen.
@@ -71,3 +71,42 @@ Praktijk: koude start reguliere installatie; één login; vijf juiste exports; a
 
 ## A4.2.8 — Afsluiting en vervolg
 Ontwerp integraal geaccepteerd. Geen implementatie of nieuwe tests tijdens ontwerp. Open verificaties: echte kolomselectie, onafhankelijkheid, procesbeëindiging, metadataherstel, reguliere installatie, Windows. Eerst documentaire acceptatie, dan A4.3 planning, expliciete Codex-opdracht A4.4, A4.5 macOS-acceptatie en afzonderlijke merge-toestemming. Daarna praktische Windows-verificatie en W3. BL-13-writeback buiten scope. Geen nieuwe database, server, taakplanner of beleidsherontwerp.
+
+## A4.3 — Geaccepteerde implementatieplanning
+
+Geaccepteerd op 27 december 2026. ChatGPT voert regie en documentaire vastlegging; Codex voert technische opdrachten uit; opdrachtgever accepteert en autoriseert merges afzonderlijk. Per afgebakende opdracht eerst read-only inventarisatie, daarna expliciete uitvoeringsgoedkeuring conform AGENTS.md.
+
+| Besluit | Afspraak |
+|---|---|
+| IP-B01 | Vijf uitvoeringswerkpakketten A4.4.1–5. |
+| IP-B02 | A3 eerst duurzaam veiligstellen in afzonderlijke historische directory en afzonderlijke PR, vóór operationeel hergebruik. |
+| IP-B03 | Eerst broncontracten en publicatie, daarna operationele RPA-component, daarna DVK-integratie. |
+| IP-B04 | Eén operationele draft-PR voor A4.4.2–5 en acceptatiedocumentatie, vanaf bijgewerkte main. |
+| IP-B05 | Drie macOS-acceptatieronden, documentaire afronding en afzonderlijke merge-toestemming. |
+
+| Werkpakket | Scope en verificatie |
+|---|---|
+| A4.4.1 | A3 read-only inventariseren, privacyveilig archiveren, accepteren en afzonderlijk mergen (archive/dvk-a3-reference). |
+| A4.4.2 | Broncontracten, persoonsgerichte fouten, gemeenschappelijke validatie/publicatie en metadata/herstel; bestaande handmatige route behouden. |
+| A4.4.3 | Operationele RPA-component zonder lokale W2-afhankelijkheid; vroege praktijkproef met bewust afwijkende voorafgaande kolomselecties. |
+| A4.4.4 | Procesbeheersing, Databronnen-UI, runtime en reguliere installatie; uitsluiting historische code uit macOS- en Windows-distributiepakketten verifiëren. |
+| A4.4.5 | Integrale technische verificatie, volledige regressies en bestaande Ubuntu- en Windows-CI. |
+
+Operationele werkbranch: codex/dvk-a4-rpa-integration, vanaf main na merge van de historische PR. A4.5: normale uitvoering, veiligheid en uitzonderingen, functionele regressie op macOS; daarna acceptatieverslag (docs/DVK-A4-acceptatieverslag.md), documentaire afronding en afzonderlijke merge-toestemming. Praktische Windows-verificatie na A4 en vóór W3. Geen vaste A3-aantallen of doorlooptijden als acceptatienorm.
+
+## A4.4.1 — Historische veiligstelling
+
+A4.4.1a en A4.4.1b formeel geaccepteerd op 27 december 2026. Technische oplevercommit 837e98be4830d6c3e30f1c6940464916b7dbfaec, PR #82, baseline 501c6d157144868109d4cd7257f550478d7ca5b4. De [historische referentie](historisch/DVK-RPA-A3/README.md) en [acceptatiebewijs](historisch/DVK-RPA-A3/ACCEPTATIE.md) vervangen de eerdere status dat de proefcode nog niet in Git stond; oorspronkelijke A4.0-waarnemingen blijven historisch.
+
+| Besluit | Geaccepteerde uitvoering |
+|---|---|
+| A3-B01 | Afzonderlijke directory docs/historisch/DVK-RPA-A3/. |
+| A3-B02 | Exact zes historische bestanden. |
+| A3-B03 | Drie definitieve modules byte-identiek, manifest 3/3 geslaagd. |
+| A3-B04 | Ruwe logs lokaal intact; alleen privacygecontroleerde reconstructie publiceren. |
+| A3-B05 | W2 via exacte commit en reconstructiebeschrijving, geen duplicatie. |
+| A3-B06 | Geen operationele code- of pakketwijzigingen. |
+| A3-B07 | Historische documentatie-index in dezelfde PR aanvullen. |
+| A3-B08 | A4.3-planning in dezelfde PR duurzaam vastleggen. |
+
+Codex rapporteerde 1.802 lokale regressietests geslaagd (181,13 s), geslaagde privacy- en hashcontrole en intacte oorspronkelijke A3- en W2-omgevingen. Geen nieuwe A3-proef of exports. Beide CI-workflows niet gestart wegens padfilters; opdrachtgever accepteerde dit expliciet voor deze archiefwijziging. CI niet van toepassing, niet groen. Distributieverificatie volgt bij A4.4.4. Historische bewijsbeperkingen staan in ACCEPTATIE.md. A4.4.1c wacht op eindcontrole en afzonderlijke merge-toestemming; A4.4.2 nog niet gestart.
