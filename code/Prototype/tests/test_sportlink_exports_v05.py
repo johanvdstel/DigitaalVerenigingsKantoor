@@ -71,7 +71,7 @@ def test_all_default_imports_equal_existing_explicit_import_calls(standard_expor
 def test_explicit_team_path_wins_over_missing_default(standard_exports, tmp_path):
     export_path("teams").unlink()
     custom = tmp_path / "arbitrary-name.csv"
-    custom.write_text("Rel. code;Team;Teamrol;Spelend lid\nP1;O17-1;Teamspeler;Ja", encoding="utf-8")
+    custom.write_text("Rel. code;Team;Teamrol;Spelend lid;Teamsoort;Speeldag\nP1;O17-1;Teamspeler;Ja;Bond;Zaterdag", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(teams_path=str(custom))
     assert result.team_memberships[0].team_id == "O17-1"
     assert export_path("teams", custom) == custom
@@ -137,8 +137,8 @@ def test_unreadable_files_are_explicit_without_empty_data_fallback(local_home, m
 def test_original_encoding_delimiters_columns_and_values_are_preserved(local_home, delimiter):
     path = export_path("teams")
     path.parent.mkdir(parents=True)
-    text = delimiter.join(["Rel. code", "Team", "Teamrol", "Spelend lid", "Speeldag", "Extra"])
-    text += "\r\n" + delimiter.join(["SYNTHETIC-P1", "2", "Teamspeler", "Ja", "Algemeen/Zondag", "  café  "])
+    text = delimiter.join(["Rel. code", "Team", "Teamrol", "Spelend lid", "Speeldag", "Teamsoort", "Extra"])
+    text += "\r\n" + delimiter.join(["SYNTHETIC-P1", "2", "Teamspeler", "Ja", "Algemeen/Zondag", "Bond", "  café  "])
     original = b"\xef\xbb\xbf" + text.encode("utf-8")
     path.write_bytes(original)
     rows = SportlinkRealDataAdapter.read_rows(None, "teams")

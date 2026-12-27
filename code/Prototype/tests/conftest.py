@@ -25,8 +25,6 @@ def synthetic_home(tmp_path, monkeypatch):
         shutil.copyfile(Path(__file__).parents[1] / "dvk" / "configuration" / filename, folder / filename)
     for dataset, filename in EXPORT_FILENAMES.items():
         fields = sorted(SportlinkRealDataAdapter.REQUIRED_COLUMNS[dataset])
-        if dataset == "leden":
-            fields.append("Geb.dat.")
         (folder / filename).write_text(";".join(fields) + "\n")
     original = SportlinkProgrammaClient.__init__
     def init(self, adapter, **kwargs):

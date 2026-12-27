@@ -283,8 +283,8 @@ def test_history_filters_and_schema13_legacy_payload_remain_readable(db):
 
 def test_all_members_including_former_members_and_namesakes_are_source_selected(db):
     from dvk.real_data_import import SportlinkRealDataAdapter
-    columns = 'Rel. code;Naam;Lidstatus;Lidsoort;Status lidmaatschap;Geb.dat.;Afmelddatum'
-    text = columns+'\nP1;Alex;Definitief;Bondslid;Spelend;01-01-2000;\nP2;Alex;Afgevoerd;Verenigingslid;;01-01-2000;01-09-2026'
+    columns = 'Rel. code;Naam;Lidstatus;Lidsoort;Status lidmaatschap;Geb.dat.;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam'
+    text = columns+'\nP1;Alex;Definitief;Bondslid;Spelend;01-01-2000;;;;;;;;\nP2;Alex;Afgevoerd;Verenigingslid;;01-01-2000;01-09-2026;;;;;;;'
     persons = SportlinkRealDataAdapter.read_volunteer_persons(text)
     assert len(persons) == 2
     with db.unit_of_work() as u:
@@ -347,8 +347,8 @@ def test_independent_actions_preserve_every_planning_and_source_table(db, failur
 def test_manual_browser_route_with_api_failure_namesakes_and_other_service(tmp_path, monkeypatch):
     from pathlib import Path
     from dvk.sportlink_exports import export_path
-    columns = 'Rel. code;Naam;Lidstatus;Lidsoort;Status lidmaatschap;Geb.dat.;Afmelddatum'
-    export_path('leden').write_text(columns+'\nP1;Alex;Definitief;Bondslid;Spelend;01-01-2000;\nP2;Alex;Afgevoerd;Verenigingslid;;01-01-2000;01-09-2026')
+    columns = 'Rel. code;Naam;Lidstatus;Lidsoort;Status lidmaatschap;Geb.dat.;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam'
+    export_path('leden').write_text(columns+'\nP1;Alex;Definitief;Bondslid;Spelend;01-01-2000;;;;;;;;\nP2;Alex;Afgevoerd;Verenigingslid;;01-01-2000;01-09-2026;;;;;;;')
     script = tmp_path / 'streamlit_app.py'
     script.write_text((Path(__file__).parents[1]/'streamlit_app.py').read_text().replace(
         'datetime.now(TZ)', 'datetime(2026, 11, 1, 12, tzinfo=TZ)'))

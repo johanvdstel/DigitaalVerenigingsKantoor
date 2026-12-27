@@ -104,7 +104,10 @@ def test_next_week_and_one_ordered_load_cycle(sources, tmp_path):
 
 
 def test_custom_period_and_durable_resume_with_two_shielded_bookings(sources, tmp_path, monkeypatch):
+    from dvk.export_set import destination_state, publish_export_set
     folder, calls = sources
+    files = {key: (folder / name).read_bytes() for key, name in EXPORT_FILENAMES.items()}
+    publish_export_set(folder, files, confirmed=True, expected_state=destination_state(folder), attempt_id="first")
     catalog = load_shift_catalog()
     binding = catalog.bindings(PERIOD)[0]
     app, database = open_page(tmp_path)
@@ -138,6 +141,9 @@ def test_custom_period_and_durable_resume_with_two_shielded_bookings(sources, tm
     seed_work(database, binding.service)
     before = snapshot(database)
     before_calls = list(calls)
+    assert context.metadata_status == "verified" and context.metadata.attempt_id == "first"
+    publish_export_set(folder, exports(), confirmed=True, expected_state=destination_state(folder), attempt_id="later")
+    assert calls == before_calls
     # Remove the source exports to prove the reopened app uses the stored context.
     for filename in (*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME):
         (folder / filename).unlink()

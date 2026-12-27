@@ -85,7 +85,8 @@ def test_existing_volunteer_datetime_forms_keep_their_behavior(date_value, time_
 def test_exact_confirmed_name_build_and_members_csv_route(tmp_path):
     assert SportlinkRealDataAdapter.sportlink_name(NAME_PARTS) == "Voorbeeld, A.B. de (Alex)"
     row = NAME_PARTS | {"Naam": "Alex de Voorbeeld", "Geb.dat.": "01-01-2000", "Lidstatus": "Definitief",
-                        "Lidsoort": "Verenigingslid", "Status lidmaatschap": "spelend lid"}
+                        "Afmelddatum": "", "Postcode": "", "Huisnummer": "", "Toevoeging": "",
+                          "Lidsoort": "Verenigingslid", "Status lidmaatschap": "spelend lid"}
     text = ";".join(row) + "\n" + ";".join(row.values())
     persons = SportlinkRealDataAdapter.read_volunteer_persons(text)
     imported = import_rows(rows(), persons)
@@ -111,6 +112,7 @@ def test_missing_name_part_is_not_formatted_by_an_unapproved_rule(missing, blank
 def test_confirmed_optional_prefix_exact_csv_identity(prefix, expected):
     values = NAME_PARTS | {"Tussenvoegsel(s)": prefix, "Naam": "Synthetic member",
                           "Geb.dat.": "01-01-2000", "Lidstatus": "Definitief",
+                          "Afmelddatum": "", "Postcode": "", "Huisnummer": "", "Toevoeging": "",
                           "Lidsoort": "Verenigingslid", "Status lidmaatschap": "spelend lid"}
     text = ";".join(values) + "\n" + ";".join(values.values())
     persons = SportlinkRealDataAdapter.read_volunteer_persons(text)

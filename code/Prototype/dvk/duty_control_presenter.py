@@ -175,10 +175,10 @@ def validate_season(value: str) -> str:
     return value
 
 
-def validate_export_bytes(data, dataset, label):
+def validate_export_bytes(data, dataset, label, *, profile="manual"):
     try:
         text = data.decode("utf-8-sig")
-        rows = SportlinkRealDataAdapter.read_rows_text(text, dataset, strict=True)
+        rows = SportlinkRealDataAdapter.read_rows_text(text, dataset, strict=True, profile=profile)
         try:
             delimiter = csv.Sniffer().sniff(text[:8192], delimiters=";,\t").delimiter
         except csv.Error:

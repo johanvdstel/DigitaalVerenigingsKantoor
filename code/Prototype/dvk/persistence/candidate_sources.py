@@ -4,6 +4,7 @@ from dataclasses import asdict
 from datetime import date, datetime
 from pathlib import Path
 
+from ..export_metadata import ExportMetadata
 from ..candidate_context import CandidateContext
 from ..historical_backlog import HistoricalBacklogSource
 from ..model import DutyPosition, Membership, Person, RoleAssignment, SportlinkDutyRegistration
@@ -121,6 +122,8 @@ def decode_sources(payload, session_id):
             program=_program(row["program"]), fetched_at=_timestamp(row["fetched_at"]),
             stats=ProgrammaFetchStats(**row["stats"]), error=row["error"], source_files=tuple(row["source_files"]),
             historical_backlog=_history(row["historical_backlog"]), csv_loaded_at=_timestamp(row["csv_loaded_at"]),
+            metadata=ExportMetadata.from_dict(row["metadata"]) if row.get("metadata") else None,
+            metadata_status=row.get("metadata_status", "missing"),
             source_directory=Path(row["source_directory"]) if row["source_directory"] else None,
         )
     return PlanningCandidateSources(context, data["error"], data["initial_volunteer_error"])

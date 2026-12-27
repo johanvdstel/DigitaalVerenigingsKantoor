@@ -14,13 +14,14 @@ def load(tmp_path, values=(10, 0, 9, 0, 1), pid="M1", unknown=False, extra=False
     adapter = SportlinkRealDataAdapter()
     member = {"Rel. code": "M1", "Naam": "Synthetisch lid", "Geb.dat.": "01-01-1990",
               "Lidstatus": "Definitief", "Lidsoort": "Bondslid", "Status lidmaatschap": "",
+              "Achternaam": "", "Voorletter(s)": "", "Tussenvoegsel(s)": "", "Roepnaam": "", "Afmelddatum": "",
               "Postcode": "8000AA", "Huisnummer": "17", "Toevoeging": ""}
     members = write_export(tmp_path, "members.csv", [member], list(member))
     function_rows = [{"Rel. code": "M1", "Functie": "Onbekend"}] if unknown else []
     functions = write_export(tmp_path, "functions.csv", function_rows, ["Rel. code", "Functie"])
     committees = write_export(tmp_path, "committees.csv", [], sorted(adapter.REQUIRED_COLUMNS["commissies"]))
     team = {"Rel. code": "M1", "Team": "Senioren", "Teamsoort": "Bond", "Teamrol": "Teamspeler",
-            "Spelend lid": "Ja"}
+            "Spelend lid": "Ja", "Speeldag": "Zaterdag"}
     teams = write_export(tmp_path, "teams.csv", [team], list(team))
     row = dict(zip(FIELDS, [pid, *values]))
     if extra:

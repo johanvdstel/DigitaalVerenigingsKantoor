@@ -30,6 +30,9 @@ def compare_required_hours(source: RealDataImportResult, as_of: date,
         if fact.source_dataset == "vrijwilligers_periode":
             provenance_by_person.setdefault(fact.source_record_key.split(":", 1)[0], []).append(fact)
     for index, signal in enumerate(source.signals):
+        # Missing IDs and orphan row numbers cannot identify an assessed member.
+        if signal.code in {"MISSING_PERSON_ID", "UNMATCHED_PERSON_REFERENCE"}:
+            continue
         if signal.record_key is None:
             general_signals.append((index, signal))
         else:

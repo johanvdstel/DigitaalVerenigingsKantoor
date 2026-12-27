@@ -1,5 +1,6 @@
 """Minimal local diagnostic presentation; never repair or re-import source rows."""
 from dataclasses import dataclass
+from .export_contracts import BIRTH_DATE_COLUMNS
 from .sportlink_exports import EXPORT_FILENAMES
 
 
@@ -27,8 +28,8 @@ def source_diagnostics(source, program=None, *, outside_period=None):
             pid = record.person_id if record else key.split(":", 1)[0]
             # Birth date is necessary only to explain an identity/date conflict.
             if signal.code not in {"CONFLICTING_DUPLICATE_IDENTITY", "INVALID_BIRTH_DATE"}:
-                values.pop("Geb.dat.", None)
-                values.pop("Geboortedatum", None)
+                for field in BIRTH_DATE_COLUMNS:
+                    values.pop(field, None)
             result.append(SourceDiagnostic(signal.code, EXPORT_FILENAMES.get(signal.dataset, signal.dataset),
                 signal.message, pid, values.get("Naam", names.get(pid, "")),
                 record.row_number if record else None, tuple(values.items())))

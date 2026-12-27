@@ -27,7 +27,7 @@ def select_population(member_rows, source, as_of: date):
         names = {adapter.value(row, 'Naam') for row in variants}
         name = next(iter(names)) if len(names) == 1 else 'Naam niet eenduidig'
         blocking = [s for s in source.signals if s.dataset == 'leden' and s.record_key == pid
-                    and s.code in {'CONFLICTING_DUPLICATE_IDENTITY',
+                    and s.code in {'DUPLICATE_PERSON_SOURCE_RECORD', 'CONFLICTING_DUPLICATE_IDENTITY',
                                    'CONFLICTING_DUPLICATE_MEMBERSHIP', 'INVALID_TERMINATION_DATE'}]
         membership = memberships.get(pid)
         if blocking:

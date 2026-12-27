@@ -105,7 +105,7 @@ def test_ui_details_are_read_only_and_follow_filter(tmp_path, monkeypatch):
     members = [member('M1', **{'Geb.dat.':'01-01-2012', 'Postcode':''}),
                member('M2', **{'Geb.dat.':'01-01-2010'})]
     files = exports(tmp_path, members)
-    files['teams'] = files['teams'] + b'M2;Senioren;Bond;Teamspeler;Ja\r\n'
+    files['teams'] = files['teams'] + b'M2;Senioren;Bond;Teamspeler;Ja;Zaterdag\r\n'
     view = load_duty_dashboard(files, as_of=TODAY, source_period='2026-2027')
     path = tmp_path / 'streamlit_app.py'
     path.write_text((Path(__file__).parents[1] / 'streamlit_app.py').read_text())

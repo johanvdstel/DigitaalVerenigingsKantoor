@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from .export_metadata import ExportMetadata
 from .duty_control_selection import select_population
 from .football_participation import is_bond_team_player
 from .planning_configuration import CLASSIFICATION_REQUIRED
@@ -48,6 +49,8 @@ class CandidateContext:
     historical_backlog: HistoricalBacklogSource | None = None
     csv_loaded_at: datetime | None = None
     source_directory: Path | None = None
+    metadata: ExportMetadata | None = None
+    metadata_status: str = "missing"
 
     def __post_init__(self):
         # Re-evaluate the conserved broad error on older stored contexts too.
@@ -118,7 +121,8 @@ class CandidateContextApplicationService:
             raise CandidateSourceError(str(exc)) from None
         if classification_csv is None:
             raise CandidateSourceError(CLASSIFICATION_REQUIRED)
-        csv_loaded_at = source_directory = None
+        csv_loaded_at = source_directory = metadata = None
+        metadata_status = "missing"
         local_sources = local_sources if local_sources is not None else LocalCsvSourceApplicationService()
         try:
             if exports is None:
@@ -126,6 +130,7 @@ class CandidateContextApplicationService:
                 exports = loaded.exports
                 csv_loaded_at = loaded.loaded_at
                 source_directory = loaded.directory
+                metadata, metadata_status = loaded.metadata, loaded.metadata_status
             # Reuse the existing strict CSV boundary and complete household context.
             source = load_duty_dashboard(exports, as_of=period.start,
                                          source_period=source_period, isolate_person_errors=True,
@@ -156,10 +161,12 @@ class CandidateContextApplicationService:
             return CandidateContext(period, source_period, source, None, now, client.stats,
                                     f"Programma API niet beschikbaar: {cause} "
                                     "Wedstrijdcontext is onbekend; laad de kandidaatbronnen opnieuw.",
-                                    tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
+                                    tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory,
+                                    metadata, metadata_status)
         program = adapter.import_rows(fetched.rows, retrieved_at=now)
         return CandidateContext(period, source_period, source, program, now, client.stats, None,
-                                tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory)
+                                tuple(EXPORT_FILENAMES.values()), history, csv_loaded_at, source_directory,
+                                metadata, metadata_status)
 
     def propose(self, context, *, service, need, planning_app, proposal_run_id):
         self.authorizer.require(self.identity, Permission.VIEW_PLANNING)

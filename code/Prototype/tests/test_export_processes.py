@@ -43,8 +43,9 @@ with export_access(Path(sys.argv[1]), writing=sys.argv[2] == 'True'):
     assert not list(folder.iterdir())
 
 
-@pytest.mark.parametrize("stop", ["new-1", "published", "damaged-backup"])
+@pytest.mark.parametrize("stop", [*(f"new-{i}" for i in range(6)), "published", "damaged-backup"])
 def test_restart_after_hard_exit(tmp_path, stop):
+    from dvk.export_metadata import METADATA_FILENAME
     from dvk.export_set import recover_export_set
     from dvk.sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION
     from test_candidate_context_v05 import exports
@@ -79,6 +80,7 @@ export_set.publish_export_set(folder, exports(), confirmed=True,
         assert (tmp_path / EXPORT_TRANSACTION).exists()
         return
     recover_export_set(tmp_path)
+    assert (tmp_path / METADATA_FILENAME).exists() == (stop == "published")
     with export_access(tmp_path):
         for key, name in EXPORT_FILENAMES.items():
             path = tmp_path / name

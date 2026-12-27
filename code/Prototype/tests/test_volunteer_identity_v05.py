@@ -111,15 +111,16 @@ def test_csv_duplicates_preserved_and_conflicting_source_values_block_only_ident
     source = {"Rel. code": "P0", "Naam": "Synthetic 0", "Geb.dat.": "01-01-2000",
               "Lidstatus": "Definitief", "Lidsoort": "Lid", "Status lidmaatschap": "Lid",
               "Achternaam": "Example", "Voorletter(s)": "A.", "Tussenvoegsel(s)": "van", "Roepnaam": "Test0"}
+    source.update({"Afmelddatum": "", "Postcode": "", "Huisnummer": "", "Toevoeging": ""})
     other = source | ({"Geb.dat.": "02-01-2000"} if conflict else {})
     csv = ";".join(source) + "\n" + ";".join(source.values()) + "\n" + ";".join(other.values())
     ps = SportlinkRealDataAdapter.read_volunteer_persons(csv)
     assert len(ps) == 2
     result = imported(catalog, [row(catalog.bindings(PERIOD)[0].service, ps[0])], ps)
     b, = result.bookings
-    assert b.can_register_no_show == (not conflict)
+    assert not b.can_register_no_show and b.person_id is None
     assert "VOLUNTEER_PERSON_DUPLICATE" in b.identity_issues
-    assert ("VOLUNTEER_PERSON_CONFLICT" in b.identity_issues) == conflict
+    assert "VOLUNTEER_PERSON_CONFLICT" in b.identity_issues
     assert all(s.severity == "WARNING" for s in result.signals)
 
 

@@ -258,10 +258,16 @@ Plaats de handmatig geëxporteerde bestanden in de gekozen map.
 | Overzicht per periode | `Overzicht per periode.csv` |
 | Overzicht vorig seizoen (optioneel) | `Overzicht per periode vorig seizoen.csv` |
 
-DVK haalt deze CSV's niet automatisch op en vernieuwt of herschrijft ze niet.
-Vernieuw de exports handmatig in Sportlink; plaats ze daarna onder deze namen in
-de map. Alleen de vindplaats en bestandsnaam zijn gestandaardiseerd. Kolommen,
-scheidingstekens, UTF-8-verwerking en inhoudelijke controles blijven ongewijzigd.
+Gebruik bij handmatige import de kolommen uit **Algemeen verplicht** in de
+[broncontracten](../../DVK-BRONCONTRACTEN-v0.5.md). Controleer vooral de adres-
+en naamvelden en Afmelddatum bij Leden en de velden Teamsoort en Speeldag bij Teams.
+De volgorde is vrij. Laat dubbele Leden-relatiecodes corrigeren door de ledenadministratie.
+
+Vervang via Databronnen de vijf actuele bestanden samen en bevestig de vervanging.
+De oorspronkelijke CSV-inhoud blijft behouden. Het optionele vorige seizoen blijft apart.
+Kies daarna **Brongegevens vernieuwen** om de gegevens in te lezen. Het moment van
+handmatig opslaan zegt niets over het werkelijke exportmoment.
+
 De enige definitie voor standaardmap en bestandsnamen staat in
 `dvk/sportlink_exports.py`; onderstaande ingangen gebruiken die definitie.
 
