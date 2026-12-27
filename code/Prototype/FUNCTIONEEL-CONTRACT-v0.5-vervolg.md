@@ -1,5 +1,9 @@
 # DVK Prototype v0.5 — functioneel contract na Gate 10
 
+## Geaccepteerde A4-aanvulling (27 december 2026; nog niet geïmplementeerd)
+
+[Integraal A4-ontwerp](../../docs/DVK-A4-ontwerp.md) is het toekomstige contract voor read-only RPA-bronvernieuwing onder Databronnen. Alleen expliciet alle vijf exports ophalen, één login, voortgang en afbreken, integrale publicatie na bevestiging; laden blijft afzonderlijk en actieve planning ongewijzigd. Handmatige route blijft. Iedere dubbele Leden-relatiecode, ook identieke regels, maakt alle betrokken regels ongeldig: signaleren voor ledenadministratie, betrokken personen uitsluiten van taakstelling, overige leden verwerken. Teamsoort en Speeldag worden verplichte headers; B-02 en overige bestaande planningsregels blijven gelden. Zie [broncontracten](../../DVK-BRONCONTRACTEN-v0.5.md). Recreatief-problematiek blijft afzonderlijk backlogpunt, geen wijziging in A4. Deze aanvulling wordt pas gerealiseerd gedrag na implementatie en acceptatie.
+
 ## Geaccepteerde plannerafspraken van Iteratie 11
 
 - **O1** · gelijke relevante beoordelingspopulatie Planner/Taakplichtcontrole op dezelfde peildatum, volledige huishoudcontext vóór selectie. Afwijking en onbetrouwbaarheid afzonderlijk signaleren. Betrouwbare Sportlink-urenverplichting A leidend.
