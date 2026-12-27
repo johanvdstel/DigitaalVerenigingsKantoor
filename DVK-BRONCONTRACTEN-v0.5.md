@@ -1,5 +1,19 @@
 # DVK v0.5 — Broncontracten voor zeven Sportlink-bronnen
 
+## Geaccepteerd toekomstig A4-broncontract (27 december 2026; nog niet geïmplementeerd)
+
+Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md) voor de volledige definities en validatieregels. Onderstaande tabel vervangt bij A4-acceptatie de afwijkende oudere minimumdefinities; tot dan beschrijven de bestaande secties de huidige baseline.
+
+| Bron | Algemeen verplicht | Aanvullend voor RPA |
+|---|---|---|
+| Leden | Rel. code; Naam; Lidstatus; Status lidmaatschap; Geb.dat.; Afmelddatum; Postcode; Huisnummer; Toevoeging; Achternaam; Voorletter(s); Tussenvoegsel(s); Roepnaam | Lidsoort; Straatnaam; Plaats |
+| Functies | Rel. code; Functie | Naam |
+| Commissies | Rel. code; Commissie; Functie | Naam; Begindatum; Einddatum |
+| Teams | Rel. code; Team; Teamrol; Spelend lid; Teamsoort; Speeldag | Naam |
+| Overzicht per periode | Relatiecode; Verplichte punten; Gecorrigeerde punten; Voldaan; Nog ingedeeld; Niet ingedeeld | Volledige naam |
+
+39 RPA-kolommen, 30 algemeen verplicht. Kolomvolgorde irrelevant, onbekende extra kolommen zonder invloed; originele bytes behouden. Geboortedatumaliases behouden. Dubbele Leden-relatiecodes (ook identiek) alle betrokken regels ongeldig, signaleren en betrokken personen uitsluiten, overige leden verwerken. Functies/Commissies/Teams mogen meerdere registraties per code hebben; optionele datumvelden behouden. V-03 is qua ontwerp beslist: Teamsoort en Speeldag verplicht; implementatie en tests volgen in A4. BL-07 is reeds functioneel afgesloten, geen nieuwe verificatie van urenoverdracht. Overzicht: bestaande formule en persoonsgerichte foutafhandeling behouden; actueel seizoen controleren en metadata vastleggen. Blokkerende setfout verhindert publicatie, individuele administratieve fout niet automatisch. Zie ontwerp voor details.
+
 ## Geldende bronafspraken van Iteratie 11
 
 - **O2** · onderscheid technisch lege respons, niet-operationele of niet-eenduidig gekoppelde wedstrijden, geen bruikbare wedstrijden en onbeschikbare/onbetrouwbare bronnen. Individuele afwijkingen maken niet de gehele planning onbruikbaar.
