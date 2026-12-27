@@ -1,6 +1,6 @@
 # DVK A4 — Integratie RPA-bronvernieuwing
 
-Status 27 december 2026: A4.0, A4.1 en A4.2 geaccepteerd door CKC; A4.3 geaccepteerd; A4.4.1a en A4.4.1b geaccepteerd; A4.4.1c documentaire afronding in PR #82, merge nog niet geautoriseerd; verdere uitvoering en A4.5 open. Dit is een ontwerpcontract, geen bewijs van gerealiseerde functionaliteit. Baseline main ee82d538adf49821e6e3fa7edecad299208a681d (W2, PR #80); release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
+Status 27 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1 afgesloten (PR #82 gemerged); A4.4.2a/b geaccepteerd, documentaire vastlegging A4.4.2c in draft-PR #83; A4.4.3–5 en A4.5 open. Ontwerpcontract met afzonderlijke realisatie- en bewijsregistratie hieronder. Oorspronkelijke ontwerpbaseline main ee82d538adf49821e6e3fa7edecad299208a681d (W2, PR #80); operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
 
 ## A4.0 — A3 referentie
 A1 inventarisatie, A2 compatibiliteit en A3 Playwright-proef afgerond. A3 geaccepteerd 24 december 2026. Koude start: Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58; één interactieve login, vijf exports (663/136/145/463/663 records), 73,4 seconden, seizoen 2026/2027, logout en sluiting. Dit zijn waarnemingen, geen vaste acceptatienormen. A3 stelde zoekfilters in maar niet expliciet alle exportkolommen; onafhankelijkheid van gebruikersinstellingen is nog onbewezen.
@@ -109,4 +109,61 @@ A4.4.1a en A4.4.1b formeel geaccepteerd op 27 december 2026. Technische opleverc
 | A3-B07 | Historische documentatie-index in dezelfde PR aanvullen. |
 | A3-B08 | A4.3-planning in dezelfde PR duurzaam vastleggen. |
 
-Codex rapporteerde 1.802 lokale regressietests geslaagd (181,13 s), geslaagde privacy- en hashcontrole en intacte oorspronkelijke A3- en W2-omgevingen. Geen nieuwe A3-proef of exports. Beide CI-workflows niet gestart wegens padfilters; opdrachtgever accepteerde dit expliciet voor deze archiefwijziging. CI niet van toepassing, niet groen. Distributieverificatie volgt bij A4.4.4. Historische bewijsbeperkingen staan in ACCEPTATIE.md. A4.4.1c wacht op eindcontrole en afzonderlijke merge-toestemming; A4.4.2 nog niet gestart.
+Codex rapporteerde 1.802 lokale regressietests geslaagd (181,13 s), geslaagde privacy- en hashcontrole en intacte oorspronkelijke A3- en W2-omgevingen. Geen nieuwe A3-proef of exports. Beide CI-workflows niet gestart wegens padfilters; opdrachtgever accepteerde dit expliciet voor deze archiefwijziging. CI niet van toepassing, niet groen. Distributieverificatie volgt bij A4.4.4. Historische bewijsbeperkingen staan in ACCEPTATIE.md. A4.4.1c formeel afgesloten; PR #82 gemerged op 27 december 2026, mergecommit e4b1e525ac4745f2bb12c06208019b33cdce2de2. Codex bevestigde dat de historische branch op GitHub verwijderd was en heeft de lokale branch veilig verwijderd; archiefcheckout behouden in detached HEAD. Drie oorspronkelijke A3-modules opnieuw byte-identiek bevonden volgens Codex. Administratief restpunt afgesloten.
+
+## A4.4.2 — Broncontracten en publicatie
+
+A4.4.2a en A4.4.2b formeel geaccepteerd op 27 december 2026. Baseline main `e4b1e525ac4745f2bb12c06208019b33cdce2de2`; technische oplevercommit [320cdf525ddcc002582eec2b5da06d3693a6b711](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/commit/320cdf525ddcc002582eec2b5da06d3693a6b711), branch `codex/dvk-a4-rpa-integration`, [draft-PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83). Geen afzonderlijke merge. Functionele praktijkacceptatie integraal tijdens A4.5.
+
+### Technische besluiten
+
+| ID | Geaccepteerde en gerapporteerde realisatie |
+|---|---|
+| BP-B01 | Centrale contractmodule export_contracts.py: 30 algemene en 9 aanvullende RPA-headers. |
+| BP-B02 | Afzonderlijke export_metadata.py. |
+| BP-B03 | .dvk-export-metadata.json in geconfigureerde exportmap. |
+| BP-B04 | SHA-256 over vijf oorspronkelijke CSV-bestanden. |
+| BP-B05 | Ongeldige metadata buiten herstel: actualiteit onbekend, geldige CSV-import mogelijk. |
+| BP-B06 | Onbewezen exportmoment en seizoen blijven onbekend. |
+| BP-B07 | Dubbele Leden-code als persoonsgerichte ERROR, ook identieke regels. |
+| BP-B08 | Consistente persoonsisolatie in operationele beoordelingsroutes. |
+| BP-B09 | Vijf- en zesbestandsherstelregisters ondersteund. |
+| BP-B10 | Optionele, achterwaarts compatibele metadata in opgeslagen kandidaatcontext. |
+
+### Uitvoeringsvoorwaarden
+
+| ID | Bewijs volgens Codex |
+|---|---|
+| UV-01 | Nulmeting 1.802 tests geslaagd vóór wijziging. |
+| UV-02 | Gewijzigde verwachtingen onderbouwd door header- en uniciteitsregels; geen tests verwijderd. |
+| UV-03 | Metadata en CSV gecontroleerd binnen beschermde leesactie, inclusief planningsstart. |
+| UV-04 | Zes vervangingsstappen en herstel getest; bestaande Windows- en Ubuntu-CI geslaagd. |
+
+### Technische acceptatiecriteria
+
+Alle onderstaande criteria zijn volgens Codex behaald op de technische oplevercommit; opdrachtgever heeft de technische oplevering geaccepteerd.
+
+| ID | Criterium en bewijs |
+|---|---|
+| AC-01 | Centrale 30+9 definitie; test_selection, verdeling 16/3/6/7/7. |
+| AC-02 | Beide profielen; test_each_header_and_empty_values. |
+| AC-03 | Volgorde en extra kolommen; test_profile_alias_and_order en extra-kolomtests. |
+| AC-04 | Teamsoort en Speeldag verplicht; Teams-headertests. |
+| AC-05 | Dubbele Leden-code uitgesloten; duplicaat-, kandidaat-, populatie- en roosteridentiteitstests. |
+| AC-06 | Overige personen verwerkbaar; test_duty_control_isolates_bad_dates_missing_ids_and_orphan_row_numbers. |
+| AC-07 | B-02, classificatie, uren en prioritering; bestaande regressies. |
+| AC-08 | Gemeenschappelijke validatie/publicatie; test_rpa_and_manual_share_the_same_boundary. |
+| AC-09 | Originele bytes; test_manual_original_bytes_and_unknown_dates. |
+| AC-10 | Integraal herstel CSV en metadata; test_restore_including_preexisting_metadata en procesonderbrekingstests. |
+| AC-11 | Onbetrouwbaar herstel blokkeert import; beschadigde kopie, register en marker. |
+| AC-12 | Oude sets zonder metadata en oude opgeslagen context leesbaar. |
+| AC-13 | Onbekende actualiteit niet als bekend; ongeldige metadata, hashes, aantallen en seizoensgrenzen. |
+| AC-14 | Publicatie laat actieve planning en geladen context intact; publicatie-, planning- en hervattests. |
+| AC-15 | Configureerbare locaties en platformvoorzieningen; bestaande tests. |
+| AC-16 | Volledige lokale regressiesuite 1.875 geslaagd, 0 mislukt. |
+| AC-17 | Beide ongewijzigde CI-workflows geslaagd. |
+| AC-18 | Geen operationele RPA of nieuwe runtimeafhankelijkheden; diffcontrole. |
+
+Bewijs: code/Prototype/tests/test_a4_export_contracts.py en test_a4_export_metadata.py plus bestaande regressies. Codex rapporteerde 1.802 tests bij nulmeting (178,99 s), 1.875 definitief (181,99 s), netto +73; zeven tussentijdse fixturefouten en een syntaxfout gericht opgelost. Geen extra risicobeheersproces. [DVK Prototype Tests](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52153657690) en [DVK Windows x64](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52153657655) beide onafhankelijk in GitHub bevestigd als completed/success op de technische commit. PR-head, base, draft-status en lijst van 32 gewijzigde bestanden gecontroleerd; operationele patches ingezien. Lokale tests, privacycontrole en lokale omgevingen niet onafhankelijk herhaald; Codex rapporteerde intacte omgevingen en geen gevoelige toevoegingen. Live Sportlink-controles overgeslagen volgens bestaande workflowvoorwaarden.
+
+Vervolginterfaces: required_columns, rpa_columns, missing_columns, validate_export_bytes, validate_export_set, ExportSetValidation, destination_state, publish_export_set, recover_export_set, ExportMetadata en read_export_metadata. Praktijkbewijs kolomselectie volgt A4.4.3; proces/UI/runtime/distributie A4.4.4; integrale technische verificatie A4.4.5 en praktijkacceptatie A4.5. Praktische Windows-verificatie blijft open. A4.4.2c documentaire vastlegging in dezelfde draft-PR; eindcontrole en formele afsluiting volgen. Geen merge.
