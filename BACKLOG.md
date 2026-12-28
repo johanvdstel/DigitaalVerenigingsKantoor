@@ -1,6 +1,6 @@
 # DVK — Functionele backlog
 
-**Actuele status 27 december 2026 — A4:** W2 gemerged (PR #80). A3 geaccepteerd op 24 december; A4.0–A4.3 geaccepteerd. A4.4.1 afgesloten, PR #82 gemerged; historische werkbranch opgeruimd. A4.4.2 technisch geaccepteerd op commit `320cdf525ddcc002582eec2b5da06d3693a6b711` (1.875 lokale tests, beide CI-workflows geslaagd). Documentaire vastlegging in [PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83), die draft blijft. Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md). A4.4.3–5 en integrale praktijkacceptatie A4.5 volgen; daarna praktische Windows-verificatie en W3. Geen Sportlink-writeback. Oudere statusnotities zijn historische momentopnamen.
+**Actuele status 28 december 2026 — A4:** W2 gemerged (PR #80); A3 geaccepteerd; A4.0–A4.3 geaccepteerd; A4.4.1 afgesloten (PR #82 gemerged); A4.4.2 afgesloten. A4.4.3a/b/c geaccepteerd; integrale macOS-componentproef geslaagd op `fb53ee20f54a3f598e7e54af2e0f86b8c720e44c` (5 exports, 39 kolommen, 15 selectiecorrecties, 1.983 tests, beide CI-workflows geslaagd). A4.4.3d documentaire vastlegging in [draft-PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83), documentaire eindcontrole en acceptatie volgen. Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md). Daarna A4.4.4–5, A4.5, praktische Windows-verificatie en W3. Geen Sportlink-writeback. Oudere statusnotities zijn historische momentopnamen.
 
 ### Afzonderlijke verbeterpunten buiten A4
 

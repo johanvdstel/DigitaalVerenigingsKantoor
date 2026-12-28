@@ -1,6 +1,6 @@
 # DVK A4 — Integratie RPA-bronvernieuwing
 
-Status 27 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1 afgesloten (PR #82 gemerged); A4.4.2a/b geaccepteerd, documentaire vastlegging A4.4.2c in draft-PR #83; A4.4.3–5 en A4.5 open. Ontwerpcontract met afzonderlijke realisatie- en bewijsregistratie hieronder. Oorspronkelijke ontwerpbaseline main ee82d538adf49821e6e3fa7edecad299208a681d (W2, PR #80); operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
+Status 28 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1 en A4.4.2 afgesloten; A4.4.3a/b/c geaccepteerd; A4.4.3d documentaire vastlegging in draft-PR #83, eindcontrole en acceptatie volgen; A4.4.4–5 en A4.5 open. Operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
 
 ## A4.0 — A3 referentie
 A1 inventarisatie, A2 compatibiliteit en A3 Playwright-proef afgerond. A3 geaccepteerd 24 december 2026. Koude start: Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58; één interactieve login, vijf exports (663/136/145/463/663 records), 73,4 seconden, seizoen 2026/2027, logout en sluiting. Dit zijn waarnemingen, geen vaste acceptatienormen. A3 stelde zoekfilters in maar niet expliciet alle exportkolommen; onafhankelijkheid van gebruikersinstellingen is nog onbewezen.
@@ -167,3 +167,78 @@ Alle onderstaande criteria zijn volgens Codex behaald op de technische opleverco
 Bewijs: code/Prototype/tests/test_a4_export_contracts.py en test_a4_export_metadata.py plus bestaande regressies. Codex rapporteerde 1.802 tests bij nulmeting (178,99 s), 1.875 definitief (181,99 s), netto +73; zeven tussentijdse fixturefouten en een syntaxfout gericht opgelost. Geen extra risicobeheersproces. [DVK Prototype Tests](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52153657690) en [DVK Windows x64](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52153657655) beide onafhankelijk in GitHub bevestigd als completed/success op de technische commit. PR-head, base, draft-status en lijst van 32 gewijzigde bestanden gecontroleerd; operationele patches ingezien. Lokale tests, privacycontrole en lokale omgevingen niet onafhankelijk herhaald; Codex rapporteerde intacte omgevingen en geen gevoelige toevoegingen. Live Sportlink-controles overgeslagen volgens bestaande workflowvoorwaarden.
 
 Vervolginterfaces: required_columns, rpa_columns, missing_columns, validate_export_bytes, validate_export_set, ExportSetValidation, destination_state, publish_export_set, recover_export_set, ExportMetadata en read_export_metadata. Praktijkbewijs kolomselectie volgt A4.4.3; proces/UI/runtime/distributie A4.4.4; integrale technische verificatie A4.4.5 en praktijkacceptatie A4.5. Praktische Windows-verificatie blijft open. A4.4.2c documentaire vastlegging in dezelfde draft-PR; eindcontrole en formele afsluiting volgen. Geen merge.
+
+## A4.4.3 — Operationele RPA-component
+
+### Acceptatie en herleidbaarheid
+
+A4.4.2c formeel geaccepteerd en A4.4.2 afgesloten op 27 december 2026, documentaire commit `46265cf48aec9c2a6c2152736f419079ff638445`, CI 52156977682 en 52156977684 geslaagd. A4.4.3a read-only inventarisatie en ontwerp geaccepteerd; A4.4.3b technisch geaccepteerd op `08d12d8bfd7930529f5a14c0c2c9167813613052` (1.952 tests, 77 nieuwe; CI 52165548513 en 52165548520). A4.4.3c formeel technisch en praktisch geaccepteerd door Johan op 28 december 2026 op [fb53ee20f54a3f598e7e54af2e0f86b8c720e44c](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/commit/fb53ee20f54a3f598e7e54af2e0f86b8c720e44c), branch codex/dvk-a4-rpa-integration, main e4b1e525ac4745f2bb12c06208019b33cdce2de2, draft-PR #83. A4.4.3d documentaire vastlegging; eindcontrole en documentaire acceptatie volgen. Geen merge.
+
+### Geaccepteerde ontwerpbesluiten
+
+| ID | Besluit |
+|---|---|
+| RPA-B01 | Twee operationele modules rpa_export.py en rpa_sportlink.py, onafhankelijk van historische A3/W2-code. |
+| RPA-B02 | Synchrone Playwright-aansturing, hergebruik bewezen A3-navigatie. |
+| RPA-B03 | Aanroeper levert poging-ID en tijdelijke werkmap. |
+| RPA-B04 | Centrale rpa_columns() is enige selectiedefinitie. |
+| RPA-B05 | Expliciet selecteren, deselecteren en volledige selectie controleren. |
+| RPA-B06 | Actueel Amsterdam-seizoen en grenzen bepalen, controleren en zo nodig corrigeren. |
+| RPA-B07 | Exportmoment is voltooiing laatste oorspronkelijke download. |
+| RPA-B08 | Bestaande individuele en integrale DVK-validatie met RPA-profiel. |
+| RPA-B09 | Voortgangs- en afbreekcallbacks, compact resultaatobject. |
+| RPA-B10 | Alleen tijdelijke overdracht; publicatie later via bestaande DVK-route. |
+| RPA-B11 | Gelokaliseerde lazy Playwright-afhankelijkheid; synthetische tests. |
+| RPA-B12 | Onbewezen selectors gericht praktisch verifiëren. |
+| RPA-B13 | Betrouwbare schermtelling nul en geldige header-only CSV toegestaan; mismatch of onbetrouwbare telling blokkeert. |
+| RPA-B14 | Succesvolle overdracht vereist correcte afmelding en technische opruiming. |
+| RPA-B15 | Kolompersonalisatie en CSV-export zijn afzonderlijke Sportlink-handelingen. |
+| RPA-B16 | Eén gemeenschappelijke personalisatie- en exportfunctie voor alle vijf exports. |
+| RPA-B17 | Alleen verschillen corrigeren; volledige eindselectie verifiëren. |
+| RPA-B18 | Geen afzonderlijke inhoudelijke tabelcontrole; wachten op toepassing en CSV valideren. |
+
+### Implementatie en praktijkcorrectie
+
+A4.4.3b introduceerde ExportAttempt, run_export_attempt(), RpaAttemptResult en to_dict(), voortgang en coöperatief afbreken, geïsoleerde zichtbare lokale Chrome, één interactieve login, vijf opeenvolgende exports, tijdelijke oorspronkelijke bytes en bestaande validatie. Geen publicatie, bronvernieuwing of planningwijziging. Eerste praktijkpoging vanuit Codex stopte bij CHROME_START_FAILED; rechtenfouten bij lokale processtart. Reguliere macOS-terminal startte Chrome wel zonder beveiligingsvoorzieningen uit te schakelen. De volgende poging bereikte Leden maar stopte gecontroleerd met NO_EXPORT_CONTROL: A4 verwarde personalisatie en export. A3 gebruikte onthouden kolommen. Screenshots en gerichte inspectie brachten twee technische personalisatievarianten aan het licht: Leden tabelrijen met Pas toe; overige vier lijstregels met Pas toe en Sla op. Gemeenschappelijke functie leest en corrigeert selectie, controleert volledige eindtoestand, wacht op toepassing, opent afzonderlijk Tabelgegevens exporteren / Exporteer tabel / Download. Hoofdselectievakje onderscheiden, rijvolgorde opnieuw identificeren, ambiguïteit en onbedienbare gewenste kolommen blokkeren. Geb. dat. ondersteund. Afmelding uitgebreid met vertrouwd identiteitsdomein, aanvullend afmeldformulier en terugkeer naar aanmeldformulier. Correctie uitsluitend in code/Prototype/dvk/rpa_sportlink.py en code/Prototype/tests/test_rpa_sportlink.py. Centrale contracten, historische A3 en workflows ongewijzigd.
+
+### Automatische verificatie
+
+Codex rapporteert 108 gerichte tests, 1.983 volledige regressietests geslaagd in 173,58 s (+31 ten opzichte van 1.952). Eerdere Streamlit-time-out: afzonderlijke test daarna geslaagd in 3,46 s, volledige herhaling geslaagd zonder wijziging verwachtingen of tijdslimieten. Beide CI-runs op exacte acceptatiecommit onafhankelijk door ChatGPT bevestigd: [Prototype Tests](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52339023608), [Windows x64](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/actions/runs/52339023539). RC-01–22 technisch afgedekt volgens eerdere componentoplevering en aanvullende correctie; echte uitzonderingssituaties niet allemaal praktisch opgetreden. ChatGPT heeft lokale tests niet herhaald.
+
+### Integrale macOS-praktijkproef
+
+Codex-rapport 28 december 2026, poging c7abce4c176246d990e7d786509fe3d3, start 18:23:27 CET, macOS ARM64, reguliere Terminal, Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58 bij inrichting. Exacte gepushte acceptatiecommit. Eén login, geen handmatige tussenkomst, retries of hervattingen. Duur 142,48 s inclusief login, 86,95 s na bevestigde login; geen prestatienorm.
+
+| Export | Beginselectie (gereconstrueerd) | Toegevoegd | Verwijderd | Eindselectie | Schermtelling/CSV-records |
+|---|---:|---:|---:|---:|---:|
+| Leden | 16 | 1 | 1 | 16 | 664 |
+| Functies | 6 | 1 | 4 | 3 | 136 |
+| Commissies | 5 | 2 | 1 | 6 | 146 |
+| Teams | 6 | 2 | 1 | 7 | 462 |
+| Overzicht per periode | 7 | 1 | 1 | 7 | 664 |
+| Totaal | 40 | 7 | 8 | 39 | 2072 |
+
+Alle vijf individuele en integrale RPA-validaties geslaagd, nul signalen, oorspronkelijke bytes en SHA-256 onderling gecontroleerd. Resultaatobject en JSON, relatieve paden, tijdzonebewust exportmoment 28-12-2026 18:25:47,204752 CET, seizoen 2026/2027 en grenzen 01-07-2026–30-06-2027 bevestigd. Geen publicatiemoment gefingeerd. Beginselecties afgeleid uit correcties en eindselectie; afzonderlijke gecorrigeerde veldnamen niet uit aggregaatlog reconstrueerbaar. Geen vaste extra kolommen aangetroffen.
+
+Johan had seizoen 2025/2026 voorbereid en meldde dat Sportlink bij nieuwe login doorgaans zelf actueel seizoen voorselecteert. Beginseizoen niet afzonderlijk gelogd; actieve correctie afwijkend seizoen dus niet praktisch bewezen, wel automatisch afgedekt. RP-06 vereist juiste periode en grenzen, beide bevestigd. Zelfstandige correctievoorziening blijft behouden.
+
+Afmelding en terugkeer aanmeldformulier geslaagd, geen herkende restprocessen, geen tijdelijke profielen of proefexports achtergebleven, nul opruimfouten. Operationele bronbestanden, metadata, historische exports, planning/database en locaties volgens nul- en eindmeting ongewijzigd. Geen echte CSV's, persoonsgegevens, authenticatiegegevens, screenshots of traces in Git. Afgeschermd lokaal acceptatielog terminal-02.log, SHA-256 volgens Codex a9be41eda1a85ffde321dc0ced1a9587fb626a93118a8bf47a666515959c96df; niet gepubliceerd of onafhankelijk door ChatGPT ingezien. Git-auteursidentiteit automatisch lokaal gekozen; geen herschrijving geschiedenis, aandachtspunt toekomstige commits.
+
+### Praktijkacceptatie
+
+| ID | Bewijs | Resultaat |
+|---|---|---|
+| RP-01 | Koude start exacte commit, unieke poging | Geslaagd |
+| RP-02 | Eén interactieve login | Geslaagd |
+| RP-03 | Vijf automatische exports | Geslaagd |
+| RP-04 | 39 gewenste kolommen geverifieerd | Geslaagd |
+| RP-05 | 15 correcties verdeeld over vijf exports | Geslaagd |
+| RP-06 | Actueel seizoen en beide grenzen | Geslaagd |
+| RP-07 | Individuele en integrale RPA-validatie | Geslaagd |
+| RP-08 | Tijd, seizoen, aantallen, hashes, resultaatobject | Geslaagd |
+| RP-09 | Oorspronkelijke bytes behouden | Geslaagd |
+| RP-10 | Afmelding en browsersluiting | Geslaagd |
+| RP-11 | Operationele toestand ongewijzigd | Geslaagd |
+| RP-12 | Opruiming en privacy | Geslaagd |
+
+Alle 18 ontwerpbesluiten en 12 praktijkcriteria expliciet geaccepteerd door Johan. Lege exports, afbreken, vaste extra kolommen, onverwachte kolomstructuur en actieve afwijkende seizoenscorrectie niet praktisch opgetreden; automatische dekking blijft. Geen aanvullende praktijkproef vereist voor deze componentacceptatie. Praktische Windows-verificatie blijft later; groene Windows-CI is geen interactieve praktijkproef. A4.4.4 omvat procesbeheersing, UI, runtime/installatie, distributie en bestaande publicatie-integratie; A4.4.5 integrale technische verificatie; A4.5 integrale functionele acceptatie inclusief veiligheid/afbreken. Geen operationele release of merge door deze acceptatie.
