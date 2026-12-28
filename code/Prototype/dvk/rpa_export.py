@@ -67,7 +67,7 @@ def _validate(key, download):
 
 
 def run_export_attempt(attempt: ExportAttempt, *, progress: Callable[[dict], None],
-                       cancel_requested: Callable[[], bool]) -> RpaAttemptResult:
+                       cancel_requested: Callable[[], bool], chrome_executable: str | None = None) -> RpaAttemptResult:
     """The caller supplies a unique, empty private directory and an opaque ID."""
     root = attempt.work_directory
     downloads, output = root / "browser-downloads", root / "exports"
@@ -111,7 +111,8 @@ def run_export_attempt(attempt: ExportAttempt, *, progress: Callable[[dict], Non
         report("runtime")
         driver = _start_playwright()
         report("chrome")
-        browser = driver.chromium.launch(channel="chrome", headless=False, chromium_sandbox=True,
+        launch = {"executable_path": chrome_executable} if chrome_executable else {}
+        browser = driver.chromium.launch(channel="chrome", headless=False, chromium_sandbox=True, **launch,
                                          downloads_path=str(downloads.resolve()), timeout=30000)
         context = browser.new_context(accept_downloads=True)
         context.set_default_timeout(12000)

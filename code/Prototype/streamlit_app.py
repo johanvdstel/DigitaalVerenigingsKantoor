@@ -33,8 +33,9 @@ from dvk.security import Identity, Permission
 from dvk.vrijwilligers_client import SportlinkVrijwilligersClient, VrijwilligersFetchError
 from dvk.vrijwilligers_adapter import SportlinkVrijwilligersAdapter
 from dvk.sportlink_config import SportlinkConfigError, load_sportlink_client_id
+from dvk import rpa_ui
 from dvk.sportlink_exports import (
-    ExportFileError, default_export_directory, export_location_hint, save_export_directory,
+    ExportFileError, default_export_directory, export_location_hint,
 )
 from dvk.real_data_import import SportlinkRealDataAdapter
 from dvk.shift_catalog import load_shift_catalog
@@ -1098,9 +1099,11 @@ def _render_sources():
         value = st.text_input("Sportlink-exportmap", value=str(directory) if directory else "")
         if st.form_submit_button("Exportmap opslaan"):
             try:
-                saved = save_export_directory(value)
+                saved = rpa_ui.app.configure(value)
             except ExportFileError as exc:
                 st.error(str(exc))
+            except rpa_ui.app.ERRORS:
+                st.error("Controleer de instellingen of rond het publicatieherstel af.")
             else:
                 st.session_state["export-settings-result"] = f"Exportmap opgeslagen: {saved}"
                 st.rerun()
@@ -1166,6 +1169,8 @@ def _render_sources():
     csv_rows = [row for row in rows if row["Type"] == "CSV"]
     st.dataframe([row for row in csv_rows if row["Databron"] != HISTORICAL_FILENAME],
                  hide_index=True, height=225)
+    rpa_ui.freshness()
+    rpa_ui.render(directory)
     if directory is not None:
         _render_export_processing(directory)
     st.markdown("### Sportlink-API’s")
@@ -1584,6 +1589,7 @@ except SportlinkConfigError as exc:
     _sportlink_client_id = ""
     st.error(str(exc))
 
+rpa_ui.startup()
 _render_navigation()
 _screen = st.session_state.get("dvk-screen", "home")
 if _screen == "planning":

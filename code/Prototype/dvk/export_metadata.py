@@ -84,8 +84,8 @@ def metadata_bytes(validation, *, attempt_id, exported_at, season_id, season_sta
     return json.dumps(asdict(metadata), default=lambda v: v.isoformat(), sort_keys=True).encode()
 
 
-def read_export_metadata(folder, exports):
-    """Caller holds export_access for both loaded text and original disk bytes."""
+def read_export_metadata(folder, exports=None):
+    """Caller holds export_access. Compare loaded text only when supplied."""
     path = folder / METADATA_FILENAME
     try:
         if path.is_symlink():
@@ -101,7 +101,7 @@ def read_export_metadata(folder, exports):
                 return None, "hash_mismatch"
             text, rows = validate_export_bytes(raw, key, filename, profile=metadata.origin)
             # read_export_text uses universal newlines, including cached Leden at planning start.
-            if text.replace("\r\n", "\n").replace("\r", "\n").encode() != exports[key]:
+            if exports is not None and text.replace("\r\n", "\n").replace("\r", "\n").encode() != exports[key]:
                 return None, "source_mismatch"
             if len(rows) != metadata.record_counts[key]:
                 return None, "count_mismatch"
