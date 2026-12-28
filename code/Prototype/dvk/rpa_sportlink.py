@@ -5,7 +5,7 @@ import re
 from time import monotonic
 from urllib.parse import urlsplit
 
-from .export_contracts import rpa_columns
+from .export_contracts import BIRTH_DATE_COLUMNS, rpa_columns
 from .no_show import TZ, season_id
 from .sportlink_exports import EXPORT_FILENAMES
 
@@ -290,22 +290,50 @@ def logout(page):
     button = _wait(page, lambda: None, lambda: _one(reachable(
         page.get_by_text("Uitloggen", exact=True))), "LOGOUT_FAILED")
     button.click()
-    page.wait_for_url(re.compile(r"^https://(?:idm|club)\.sportlink\.com/"),
-                      timeout=20000, wait_until="commit")
+    identity = re.compile(r"^https://idm\.sportlink\.com/")
+    page.wait_for_url(identity, timeout=20000, wait_until="domcontentloaded")
+    # The first redirect can still be a logout confirmation, not a login form.
+    confirm = page.locator('input[type=submit]:visible')
+    username = page.locator('input[autocomplete=username]:visible')
+    password = page.locator('input[type=password]:visible')
+    deadline = monotonic() + 20
+    submitted = False
+    while monotonic() < deadline:
+        if not identity.match(page.url):
+            url = urlsplit(page.url)
+            if (submitted and url.scheme == "https" and
+                    url.netloc in ("club.sportlink.com", "clubweb.sportlink.com")):
+                page.wait_for_timeout(150)
+                continue
+            raise Stop("LOGOUT_FAILED")
+        if (username.count() == password.count() == 1 and
+                not page.get_by_text("Uitloggen", exact=True).filter(visible=True).count()):
+            return
+        if not submitted and confirm.count() == 1 and confirm.evaluate("""e =>
+            e.value.trim() === 'Uitloggen' && e.form &&
+            new URL(e.form.action).origin === location.origin &&
+            new URL(e.form.action).pathname.includes('logout')"""):
+            confirm.click()
+            submitted = True
+        page.wait_for_timeout(150)
+    raise Stop("LOGOUT_FAILED")
 
 
-# Clubweb column-panel assumptions, pending A4.4.3c. Only a complete, labelled
-# native checkbox list is supported. Never infer the selection from CSV headers.
-COLUMN_BUTTON = re.compile(r"^(?:export)?kolommen(?: kiezen| selecteren)?$", re.I)
-COLUMN_PANEL = '[role=dialog]:visible, dialog:visible, [role=group][aria-label*="kolommen" i]:visible'
+COLUMN_BUTTON = re.compile(r"^Personaliseren kolommen$", re.I)
+COLUMN_TABLE = 'table[aria-label="Personaliseren kolommen"]'
 
 
 def _panel(page):
     panels = []
     for frame in page.frames:
         if club(frame):
-            panels.extend(frame.locator(COLUMN_PANEL).filter(
-                has=frame.locator('input[type=checkbox]')).all())
+            # Both versions have a footer. The dropdown adds another footer
+            # with its own Annuleer, so anchor the outer panel on Sla op.
+            panels.extend(frame.get_by_role("dialog").filter(
+                visible=True, has=frame.locator(COLUMN_TABLE + ' tbody input[type=checkbox]')).all())
+            save = frame.locator("footer button:visible").filter(has_text=re.compile(r"^\s*Sla op\s*$"))
+            panels.extend(save.locator("xpath=ancestor::footer[1]/..").filter(
+                has=frame.get_by_text("Personaliseren kolommen", exact=True)).all())
     return _one(panels)
 
 
@@ -313,14 +341,33 @@ def _column_state(panel):
     if panel.locator('[aria-busy=true], [aria-setsize], [role=checkbox]:not(input), '
                      'cdk-virtual-scroll-viewport, [data-virtualized=true]').count():
         raise Stop("INCOMPLETE_COLUMNS")
+    # The header checkbox controls the whole table and can be indeterminate.
+    # Column names live in a sibling cell, not inside the checkbox label.
+    dropdown = panel.locator(".ICON-DROPDOWN").count() == 1
+    rows = panel.locator("li" if dropdown else COLUMN_TABLE + " > tbody > tr")
+    snapshot = rows.evaluate_all("""rows => rows.map(row => {
+        const boxes = row.querySelectorAll('input[type=checkbox]');
+        if (row.cells && !boxes.length && !row.innerText.trim()) return null;
+        const box = boxes[0];
+        if (boxes.length !== 1 || box.indeterminate || (row.cells && !box.closest('label')))
+            return [];
+        const name = row.cells ? row.cells[1]?.textContent : row.textContent;
+        return [name?.trim(), box.checked, box.matches(':disabled')];
+    })""")
     state = {}
-    for box in panel.locator("input[type=checkbox]").all():
-        label, mixed = box.evaluate("""e => [
-            (e.getAttribute('aria-label') || (e.labels.length === 1 && e.labels[0].innerText) || '').trim(),
-            e.indeterminate]""")
-        if not label or mixed or label in state:
+    for index, entry in enumerate(snapshot):
+        if entry is None:
+            continue
+        if not entry or not entry[0]:
             raise Stop("AMBIGUOUS_COLUMN")
-        state[label] = (box.is_checked(), box.is_disabled(), box)
+        label, checked, disabled = entry
+        if label in BIRTH_DATE_COLUMNS:
+            label = BIRTH_DATE_COLUMNS[0]
+        if label in state:
+            raise Stop("AMBIGUOUS_COLUMN")
+        row = rows.nth(index)
+        target = row if dropdown else row.locator("label:has(input[type=checkbox])")
+        state[label] = (checked, disabled, target)
     return state
 
 
@@ -342,7 +389,9 @@ def configure_export_columns(panel, key, checkpoint):
             current = _column_state(panel)
             if current.keys() != initial.keys() or current[name][1]:
                 raise Stop("COLUMN_LIST_CHANGED")
-            current[name][2].set_checked(desired)
+            if current[name][0] != checked:
+                raise Stop("COLUMN_LIST_CHANGED")
+            current[name][2].click()
             added += int(desired)
             removed += int(not desired)
 
@@ -375,57 +424,70 @@ def _buttons(page, pattern):
     return _one(matches)
 
 
-CSV = re.compile(r"^(?:export(?:eren)? (?:als )?)?csv$", re.I)
-DOWNLOAD = re.compile(r"^download(?:en)?(?: (?:csv|bestand))?$", re.I)
-
-
 def _open_columns(page, checkpoint):
-    # Either the results screen exposes a column editor, or Export opens it.
+    editor = _wait(page, checkpoint, lambda: _buttons(page, COLUMN_BUTTON), "NO_COLUMN_CONTROL", 25)
     checkpoint()
-    existing = _panel(page)
-    if existing is not None:
-        return existing, False, False
-    editor = _buttons(page, COLUMN_BUTTON)
-    trigger = editor or _buttons(page, re.compile(r"^export(?:eren)?$", re.I))
-    if trigger is None:
-        raise Stop("NO_EXPORT_CONTROL")
-    trigger.click()
-    selected_csv = False
-
-    def find():
-        nonlocal selected_csv
-        panel = _panel(page)
-        if panel is None and not selected_csv and editor is None:
-            csv = _buttons(page, CSV)
-            if csv:
-                csv.click()
-                selected_csv = True
-        return panel
-
-    return _wait(page, checkpoint, find, "NO_COLUMN_PANEL"), bool(editor), selected_csv
+    editor.click()
+    return _wait(page, checkpoint, lambda: _panel(page), "NO_COLUMN_PANEL")
 
 
-def _receive(page, checkpoint, received, number, selected_csv):
-    clicked = False
+def _personalize(page, key, checkpoint, report):
+    panel = _open_columns(page, checkpoint)
+    arrow = panel.locator(".ICON-DROPDOWN")
+    dropdown = arrow.count() == 1
+    if dropdown:
+        widget = arrow.locator("xpath=ancestor::div[.//label][1]")
+        fields = widget.locator(":scope > div")
+        if fields.count() != 3:
+            raise Stop("UNKNOWN_COLUMN_CONTROL")
+        checkpoint()
+        fields.nth(1).click()
+        options = panel.locator("li input[type=checkbox]")
+        _wait(page, checkpoint, lambda: options.count() or None, "NO_COLUMN_LIST")
+    evidence = configure_export_columns(panel, key, checkpoint)
+    confirm = panel.locator("footer button:visible").filter(has_text=re.compile(r"^\s*Pas toe\s*$"))
+    if confirm.count() != 1:
+        raise Stop("UNKNOWN_CONFIRMATION")
+    checkpoint()
+    confirm.click()
+    if dropdown:
+        _wait(page, checkpoint, lambda: True if not options.count() else None, "COLUMN_LIST_OPEN")
+        save = panel.locator("footer button:visible").filter(has_text=re.compile(r"^\s*Sla op\s*$"))
+        if save.count() != 1:
+            raise Stop("UNKNOWN_CONFIRMATION")
+        checkpoint()
+        save.click()
+    _wait(page, checkpoint, lambda: True if not panel.is_visible() else None,
+          "COLUMNS_NOT_APPLIED")
+    report("columns_verified", **evidence)
+
+
+def _download_button(page):
+    matches = []
+    for frame in page.frames:
+        if club(frame):
+            footers = frame.locator("footer:visible").filter(
+                has=frame.locator("button").filter(has_text=re.compile(r"^\s*Download\s*$")))
+            for footer in footers.all():
+                if footer.locator("..").get_by_text("Exporteer tabel", exact=True).count():
+                    matches.extend(reachable(footer.locator("button:visible").filter(
+                        has_text=re.compile(r"^\s*Download\s*$"))))
+    return _one(matches)
+
+
+def _export_table(page, checkpoint, before_download, received, number):
+    button = _wait(page, before_download, lambda: _one(controls(page, True)), "NO_EXPORT_CONTROL")
+    before_download()
+    button.click()
+    confirm = _wait(page, before_download, lambda: _download_button(page), "NO_DOWNLOAD_CONTROL")
+    before_download()
+    confirm.click()
 
     def poll():
-        nonlocal clicked, selected_csv
         if len(received) == number:
             return received[-1]
         if len(received) != number - 1:
             raise Stop("UNEXPECTED_DOWNLOAD")
-        if not clicked:
-            csv = None if selected_csv else _buttons(page, CSV)
-            button = _buttons(page, DOWNLOAD)
-            if csv and button:
-                raise Stop("AMBIGUOUS_CONTROL")
-            if len(received) == number - 1:
-                if csv:
-                    csv.click()
-                    selected_csv = True
-                elif button:
-                    button.click()
-                    clicked = True
         return None
 
     return _wait(page, checkpoint, poll, "DOWNLOAD_TIMEOUT", 60)
@@ -440,26 +502,12 @@ def download_export(page, key, directory, received, number, checkpoint, report):
     search = _wait(page, before_download, lambda: _one(controls(page)), "NO_SEARCH")
     search.click()
     count = _wait(page, before_download, lambda: _totals(page), "COUNT_UNKNOWN", 30)
-    _wait(page, before_download, lambda: _buttons(page, COLUMN_BUTTON) or _one(controls(page, True)),
-          "NO_EXPORT_CONTROL", 25)
     if _totals(page) != count or type(count) is not int or count < 0:
         raise Stop("COUNT_CHANGED")
     report("columns")
-    panel, separate, selected_csv = _open_columns(page, before_download)
-    evidence = configure_export_columns(panel, key, before_download)
-    report("columns_verified", **evidence)
-    confirm = panel.get_by_role("button", name=re.compile(
-        r"^(?:ok|toepassen|bevestigen|opslaan|download(?:en)?(?: csv)?|exporteren)$", re.I)).filter(visible=True)
-    if confirm.count() != 1:
-        raise Stop("UNKNOWN_CONFIRMATION")
+    _personalize(page, key, before_download, report)
     report("download")
-    before_download()
-    confirm.click()
-    if separate:
-        panel.wait_for(state="hidden")
-        button = _wait(page, before_download, lambda: _one(controls(page, True)), "NO_EXPORT_CONTROL")
-        button.click()
-    item = _receive(page, checkpoint, received, number, selected_csv)
+    item = _export_table(page, checkpoint, before_download, received, number)
     # Chromium completes its temporary .crdownload before exposing the final
     # GUID file. Poll for that file before Playwright's blocking path() call.
 

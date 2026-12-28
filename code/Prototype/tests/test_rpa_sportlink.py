@@ -33,7 +33,15 @@ def test_login_logout(page, monkeypatch):
     monkeypatch.setattr(ui, "open_menu", Mock())
     link = Mock()
     monkeypatch.setattr(ui, "reachable", lambda nodes: [link])
+    page.wait_for_url.side_effect = lambda *a, **kw: setattr(page, "url", "https://idm.sportlink.com/logout")
+    submit, form = Mock(), Mock()
+    submit.count.return_value = 1
+    submit.evaluate.return_value = True
+    form.count.side_effect = lambda: int(submit.click.called)
+    page.locator.side_effect = lambda selector: submit if "submit" in selector else form
+    page.get_by_text.return_value.filter.return_value.count.return_value = 0
     ui.logout(page)
+    submit.click.assert_called_once()
     link.click.assert_called_once()
     page.wait_for_url.assert_called_once()
 
@@ -98,14 +106,12 @@ class Box:
         self.label, self.checked, self.disabled = label, checked, disabled
         self.changes = []
 
-    def evaluate(self, script):
-        return self.label, False
+    def locator(self, selector):
+        assert selector == "label:has(input[type=checkbox])"
+        return self
 
-    def is_checked(self):
-        return self.checked
-
-    def is_disabled(self):
-        return self.disabled
+    def click(self):
+        self.set_checked(not self.checked)
 
     def set_checked(self, value):
         assert not self.disabled
@@ -115,9 +121,13 @@ class Box:
 
 def dialog(boxes):
     panel = Mock()
+    panel.is_visible.return_value = False
     panel.locator.return_value.count.return_value = 0
-    panel.locator.return_value.all.return_value = boxes
-    panel.get_by_role.return_value.filter.return_value.count.return_value = 1
+    rows = panel.locator.return_value
+    rows.evaluate_all.side_effect = lambda script: [
+        [box.label, box.checked, box.disabled] if box else None for box in boxes]
+    rows.nth.side_effect = boxes.__getitem__
+    panel.locator.return_value.filter.return_value.count.return_value = 1
     return panel
 
 
@@ -190,7 +200,7 @@ def test_download_flow(page, tmp_path, monkeypatch, mode):
     item.failure.return_value = "failed" if mode == "failed" else None
     item.path.return_value = path.resolve()
     panel = dialog([Box(label) for label in rpa_columns("leden")])
-    confirm = panel.get_by_role.return_value.filter.return_value
+    confirm = panel.locator.return_value.filter.return_value
     page.evaluate.return_value = [] if mode == "unknown" else [0]
     if mode == "changed":
         page.evaluate.side_effect = [[0], [1]]
@@ -206,25 +216,17 @@ def test_download_flow(page, tmp_path, monkeypatch, mode):
         if mode != "incomplete":
             path.write_bytes(b"synthetic")
 
-    trigger = Mock()
+    trigger, export, option = Mock(), Mock(), Mock()
     if mode == "early":
         trigger.click.side_effect = receive
-    if mode not in ("missing", "csv", "button", "early"):
-        confirm.click.side_effect = receive
-    option = Mock()
-    option.click.side_effect = receive
-
-    def buttons(page, pattern):
-        if pattern == ui.COLUMN_BUTTON:
-            return None
-        if pattern in (ui.CSV, ui.DOWNLOAD):
-            return option if (pattern == ui.CSV and mode == "csv") or (
-                pattern == ui.DOWNLOAD and mode == "button") else None
-        return trigger
-
-    monkeypatch.setattr(ui, "_buttons", buttons)
+    if mode == "direct":
+        export.click.side_effect = receive
+    elif mode not in ("missing", "csv"):
+        option.click.side_effect = receive
+    monkeypatch.setattr(ui, "_buttons", lambda p, pattern: trigger if pattern == ui.COLUMN_BUTTON else None)
     monkeypatch.setattr(ui, "_panel", lambda p: panel if trigger.click.called else None)
-    monkeypatch.setattr(ui, "controls", lambda *args: [trigger] if len(args) > 1 else [Mock()])
+    monkeypatch.setattr(ui, "controls", lambda *args: [export] if len(args) > 1 else [Mock()])
+    monkeypatch.setattr(ui, "_download_button", lambda p: None if mode == "csv" else option)
 
     def checkpoint():
         if mode == "cancel" and "columns" in events:
@@ -234,12 +236,15 @@ def test_download_flow(page, tmp_path, monkeypatch, mode):
         return ui.download_export(page, "leden", tmp_path, received, 1, checkpoint,
                                   lambda step, **kw: events.append(step))
 
-    if mode in ("direct", "csv", "button"):
+    if mode == "button":
         result = run()
         assert result.count == 0 and result.data == b"synthetic"
         assert result.completed_at.tzinfo == ui.TZ
         item.delete.assert_called_once()
-        assert option.click.call_count == (mode != "direct")
+        confirm.click.assert_called_once()
+        export.click.assert_called_once()
+        option.click.assert_called_once()
+        assert events == ["columns", "columns_verified", "download"]
     else:
         with pytest.raises(ui.Cancelled if mode == "cancel" else ui.Stop):
             run()
@@ -248,31 +253,31 @@ def test_download_flow(page, tmp_path, monkeypatch, mode):
 
 
 def test_missing_column_control_cannot_start_download(page, monkeypatch):
-    monkeypatch.setattr(ui, "_panel", lambda p: None)
     monkeypatch.setattr(ui, "_buttons", lambda p, pattern: None)
-    with pytest.raises(ui.Stop, match="NO_EXPORT_CONTROL"):
+    with pytest.raises(ui.Stop, match="NO_COLUMN_CONTROL"):
         ui._open_columns(page, proceed)
 
 
-def test_separate_editor_and_csv_before_dialog(page, monkeypatch):
-    panel = dialog([])
-    editor, trigger, csv = Mock(), Mock(), Mock()
-    monkeypatch.setattr(ui, "_panel", lambda p: panel if editor.click.called else None)
-    monkeypatch.setattr(ui, "_buttons", lambda p, pattern: editor)
-    assert ui._open_columns(page, proceed) == (panel, True, False)
-    monkeypatch.setattr(ui, "_panel", lambda p: panel if csv.click.called else None)
-    monkeypatch.setattr(ui, "_buttons", lambda p, pattern: None if pattern == ui.COLUMN_BUTTON else (
-        csv if pattern == ui.CSV else trigger))
-    assert ui._open_columns(page, proceed) == (panel, False, True)
-    trigger.click.assert_called_once()
-    csv.click.assert_called_once()
+@pytest.mark.parametrize("case", ["missing", "ambiguous", "still_open"])
+def test_failed_apply_never_confirms_selection(page, monkeypatch, case):
+    panel = dialog([Box(label) for label in rpa_columns("leden")])
+    monkeypatch.setattr(ui, "_open_columns", lambda *args: panel)
+    confirm = panel.locator.return_value.filter.return_value
+    confirm.count.return_value = {"missing": 0, "ambiguous": 2, "still_open": 1}[case]
+    panel.is_visible.return_value = True
+    report = Mock()
+    with pytest.raises(ui.Stop, match="COLUMNS_NOT_APPLIED|UNKNOWN_CONFIRMATION"):
+        ui._personalize(page, "leden", proceed, report)
+    report.assert_not_called()
+    assert confirm.click.call_count == int(case == "still_open")
 
 
 def test_cancel_while_waiting_for_download(page, monkeypatch):
-    monkeypatch.setattr(ui, "_buttons", lambda *args: None)
+    monkeypatch.setattr(ui, "controls", lambda *args: [Mock()])
+    monkeypatch.setattr(ui, "_download_button", lambda p: Mock())
     check = Mock(side_effect=[None, ui.Cancelled()])
     with pytest.raises(ui.Cancelled):
-        ui._receive(page, check, [], 1, False)
+        ui._export_table(page, check, proceed, [], 1)
     page.wait_for_timeout.assert_called_once()
 
 
@@ -283,3 +288,124 @@ def test_cancel_during_login(page):
     with pytest.raises(ui.Cancelled):
         ui.wait_for_login(context, Mock(side_effect=[None, ui.Cancelled()]))
     page.wait_for_timeout.assert_called_once()
+
+
+@pytest.mark.parametrize("birth", ui.BIRTH_DATE_COLUMNS)
+def test_column_body_ignores_spacer_and_normalizes_birth_date(birth):
+    panel = dialog([None, Box(birth), Box("Naam")])
+    assert set(ui._column_state(panel)) == {"Geb.dat.", "Naam"}
+    panel.locator.assert_called_with('table[aria-label="Personaliseren kolommen"] > tbody > tr')
+
+
+def test_conflicting_birth_date_labels_stop():
+    with pytest.raises(ui.Stop, match="AMBIGUOUS_COLUMN"):
+        ui._column_state(dialog([Box("Geb.dat."), Box("Geb. dat.")]))
+
+
+def test_reordered_rows_reacquired():
+    boxes = [Box(label, False) for label in rpa_columns("functies")]
+    for box in boxes:
+        original = box.click
+
+        def reorder(click=original):
+            click()
+            boxes.reverse()
+
+        box.click = reorder
+    assert ui.configure_export_columns(dialog(boxes), "functies", proceed)["added"] == 3
+    assert all(box.checked for box in boxes)
+
+
+@pytest.mark.parametrize("case", ["wrong_origin", "unknown_form", "still_logged_in", "login"])
+def test_logout_requires_identity_login_form(page, monkeypatch, case):
+    monkeypatch.setattr(ui, "_home", Mock())
+    monkeypatch.setattr(ui, "reachable", lambda nodes: [Mock()])
+    page.wait_for_url.side_effect = lambda *a, **kw: setattr(
+        page, "url", "https://idm.sportlink.com.invalid/" if case == "wrong_origin"
+        else "https://idm.sportlink.com/logout")
+    submit, form = Mock(), Mock()
+    submit.count.return_value = 1
+    submit.evaluate.return_value = case == "still_logged_in"
+    form.count.side_effect = lambda: int(case == "login" and not ui.club(page))
+    page.locator.side_effect = lambda selector: submit if "submit" in selector else form
+    page.get_by_text.return_value.filter.return_value.count.return_value = 0
+    if case == "login":
+        ui.logout(page)
+    else:
+        with pytest.raises(ui.Stop, match="LOGOUT_FAILED"):
+            ui.logout(page)
+    assert submit.click.call_count == int(case == "still_logged_in")
+
+
+def test_logout_waits_for_redirect_after_confirmation(page, monkeypatch):
+    monkeypatch.setattr(ui, "_home", Mock())
+    monkeypatch.setattr(ui, "reachable", lambda nodes: [Mock()])
+    page.wait_for_url.side_effect = lambda *a, **kw: setattr(page, "url", "https://idm.sportlink.com/logout")
+    submit, form = Mock(), Mock()
+    submit.count.return_value = 1
+    submit.evaluate.return_value = True
+    submit.click.side_effect = lambda: setattr(page, "url", "https://club.sportlink.com/")
+    form.count.side_effect = lambda: int(page.url == "https://idm.sportlink.com/login")
+    page.locator.side_effect = lambda selector: submit if "submit" in selector else form
+    page.get_by_text.return_value.filter.return_value.count.return_value = 0
+
+    def redirect(ms):
+        if page.wait_for_timeout.call_count == 2:
+            page.url = "https://idm.sportlink.com/login"
+
+    page.wait_for_timeout.side_effect = redirect
+    ui.logout(page)
+    submit.click.assert_called_once()
+    assert page.wait_for_timeout.call_count == 2
+
+
+@pytest.mark.parametrize("key", [key for key in EXPORT_FILENAMES if key != "leden"])
+@pytest.mark.parametrize("case", ["ok", "stuck", "no_save", "duplicate_apply"])
+def test_dropdown_apply_then_save(page, key, case, monkeypatch):
+    labels = rpa_columns(key)
+    boxes = [Box(label, label != labels[0]) for label in labels] + [Box("extra")]
+    panel = dialog(boxes)
+    rows = panel.locator.return_value
+    arrow, options, buttons, apply, save = (Mock() for _ in range(5))
+    arrow.count.return_value = 1
+    fields = arrow.locator.return_value.locator.return_value
+    fields.count.return_value = 3
+    actions = []
+    fields.nth.return_value.click.side_effect = lambda: actions.append("open")
+    options.count.side_effect = lambda: len(boxes) if "apply" not in actions or case == "stuck" else 0
+    apply.count.return_value = 2 if case == "duplicate_apply" else 1
+    save.count.return_value = 0 if case == "no_save" else 1
+    apply.click.side_effect = lambda: actions.append("apply")
+    save.click.side_effect = lambda: actions.append("save")
+    buttons.filter.side_effect = lambda has_text: apply if has_text.fullmatch("Pas toe") else save
+    panel.locator.side_effect = lambda selector: {
+        ".ICON-DROPDOWN": arrow, "li input[type=checkbox]": options,
+        "footer button:visible": buttons,
+    }.get(selector, rows)
+    monkeypatch.setattr(ui, "_open_columns", lambda *args: panel)
+    report = Mock()
+    if case == "ok":
+        ui._personalize(page, key, proceed, report)
+        assert actions == ["open", "apply", "save"]
+        assert [box.changes for box in boxes] == [[True]] + [[]] * (len(labels) - 1) + [[False]]
+        report.assert_called_once_with("columns_verified", required=len(labels), added=1,
+                                       removed=1, fixed_extra=0)
+    else:
+        with pytest.raises(ui.Stop, match="COLUMN_LIST_OPEN|UNKNOWN_CONFIRMATION"):
+            ui._personalize(page, key, proceed, report)
+        save.click.assert_not_called()
+        report.assert_not_called()
+
+
+@pytest.mark.parametrize("title, count", [(False, 1), (True, 1), (True, 2)])
+def test_download_requires_export_title_and_unique_footer_button(page, monkeypatch, title, count):
+    footer = Mock()
+    page.locator.return_value.filter.return_value.all.return_value = [footer]
+    footer.locator.return_value.get_by_text.return_value.count.return_value = int(title)
+    buttons = [Mock() for _ in range(count)]
+    monkeypatch.setattr(ui, "reachable", lambda locator: buttons)
+    if count > 1:
+        with pytest.raises(ui.Stop, match="AMBIGUOUS_CONTROL"):
+            ui._download_button(page)
+    else:
+        assert ui._download_button(page) is (buttons[0] if title else None)
