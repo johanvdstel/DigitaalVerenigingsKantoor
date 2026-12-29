@@ -993,8 +993,8 @@ def _render_export_processing(directory):
     )
     from dvk.sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION, export_access
 
-    with st.expander("Sportlink-exportbestanden verwerken"):
-        st.caption(f"Doelmap · {directory}")
+    with st.expander("Sportlink-exportbestanden handmatig verwerken"):
+        rpa_ui.destination(directory)
         if (directory / EXPORT_TRANSACTION).exists() or (directory / EXPORT_TRANSACTION).is_symlink():
             st.error("Onvolledige exportvervanging. Bronimport blijft geblokkeerd tot herstel.")
             if st.button("Exportset herstellen", key="recover-export-set"):
@@ -1090,7 +1090,7 @@ def _render_sources():
     local = LocalCsvSourceApplicationService()
     try:
         directory = local.directory
-        st.caption(f"Ingestelde exportmap: {directory}")
+        rpa_ui.destination(directory)
     except ExportFileError as exc:
         directory = None
         st.error(str(exc))

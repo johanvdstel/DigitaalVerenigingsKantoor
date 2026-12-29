@@ -1,5 +1,10 @@
 """Small polling view. The supervisor owns the attempt even without any viewers."""
+from datetime import datetime
+from pathlib import Path
+
 import streamlit as st
+
+from .no_show import TZ
 
 from . import rpa_application as app, rpa_state as state
 from .export_metadata import read_export_metadata
@@ -35,6 +40,15 @@ def startup():
         st.warning("RPA-herstel is nog niet afgerond. Controleer Databronnen.")
 
 
+def _moment(value):
+    return value.astimezone(TZ).strftime("%d-%m-%Y %H:%M:%S")
+
+
+def destination(directory):
+    path = Path(directory)
+    st.caption(f"Doelmap · {path.name or path}", help=str(path))
+
+
 def freshness():
     try:
         directory = app.default_export_directory()
@@ -45,9 +59,9 @@ def freshness():
     if not meta:
         st.caption("Actualiteit gepubliceerde exportset onbekend.")
         return
-    stamp = meta.exported_at.strftime("%d-%m-%Y %H:%M %Z") if meta.exported_at else "onbekend"
+    stamp = _moment(meta.exported_at) if meta.exported_at else "onbekend"
     st.caption(f"Gepubliceerde set · {meta.origin} · export {stamp} · seizoen {meta.season_id or 'onbekend'}"
-               f" · gepubliceerd {meta.published_at:%d-%m-%Y %H:%M %Z}")
+               f" · gepubliceerd {_moment(meta.published_at)}")
     st.caption(" · ".join(f"{name}: {meta.record_counts[k]}" for k, name in EXPORT_FILENAMES.items()))
 
 
@@ -80,7 +94,7 @@ def _render(directory):
     if item and item["phase"] == "running":
         event = app.progress(item)
     title = label(item, event, history)
-    st.markdown(f"**Sportlink-exportbestanden ophalen · {title}**")
+    st.markdown(f"**Sportlink-exportbestanden automatisch ophalen · {title}**")
     if item:
         aid = item["id"]
         phase = item["phase"]
@@ -95,15 +109,22 @@ def _render(directory):
                 app.cancel(aid)
                 st.rerun()
         elif phase == "waiting":
-            st.write(f"Seizoen {item['season']} · export {item['exported']} · doelmap {item['directory']}")
-            for k, name in EXPORT_FILENAMES.items():
-                st.caption(f"{name} · {item['counts'][k]} records · {item['signals'].get(k, 0)} meldingen")
-            st.warning("Publiceren vervangt de vijf bestanden samen. De geladen planning blijft ongewijzigd.")
-            if st.button("Publiceren", key="publish-" + aid, type="primary"):
+            stamp = _moment(datetime.fromisoformat(item["exported"]))
+            st.write(f"Seizoen {item['season']} · Exportmoment {stamp}")
+            destination(item["directory"])
+            st.dataframe([
+                {"Exportbestand": name, "Records": item["counts"][key],
+                 "Meldingen": item["signals"].get(key, 0)}
+                for key, name in EXPORT_FILENAMES.items()
+            ], hide_index=True)
+            st.warning("Publiceren vervangt de vijf bestaande exportbestanden. "
+                       "De geladen broncontext en actieve planning blijven ongewijzigd.")
+            publish, discard = st.columns(2)
+            if publish.button("Publiceren", key="publish-" + aid, type="primary"):
                 with st.spinner("Publiceren"):
                     app.decide(aid, True)
                 st.rerun()
-            if st.button("Verwerpen", key="discard-" + aid):
+            if discard.button("Verwerpen", key="discard-" + aid):
                 app.decide(aid, False)
                 st.rerun()
         elif phase == "publishing" and not item.get("code"):
@@ -120,18 +141,23 @@ def _render(directory):
             st.write(f"Laatste poging {row['outcome']} · {_details(row)}")
             if row["outcome"] == "gepubliceerd":
                 st.success("Set gepubliceerd. Kies Brongegevens vernieuwen om deze in te lezen.")
-            if row["code"]:
+            cleanup = row["cleanup"]
+            if row["code"] == "CANCELLED" and "LOGOUT_FAILED" in cleanup:
+                st.warning("De poging is afgebroken. De afmelding bij Sportlink kon niet worden bevestigd.")
+                cleanup = [code for code in cleanup if code != "LOGOUT_FAILED"]
+            elif row["code"]:
                 st.warning(ADVICE.get(row["code"], "Controleer Sportlink en de exportmap. "
                                       "Gebruik zo nodig handmatige import.") + " (" + row["code"] + ")")
-            if row["cleanup"]:
-                st.error("Controleer de afmelding en opruiming: " + ", ".join(row["cleanup"]))
+            if cleanup:
+                st.error("Controleer de afmelding en opruiming: " + ", ".join(cleanup))
+        st.write("Haal alle vijf exportbestanden op. Je meldt je eenmaal aan bij Sportlink.")
         if st.button("Ophalen", key="rpa-start", disabled=directory is None):
             app.start()
             st.rerun()
     if history:
         with st.expander("Laatste tien exportpogingen"):
             for row in history:
-                st.caption(f"{row['ended']} · {row['outcome']} · {_details(row)} · "
+                st.caption(f"{_moment(datetime.fromisoformat(row['ended']))} · {row['outcome']} · {_details(row)} · "
                            f"{row['code'] or 'OK'} · {row['id']}")
 
 
