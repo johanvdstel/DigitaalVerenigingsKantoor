@@ -1,6 +1,6 @@
 # DVK A4 — Integratie RPA-bronvernieuwing
 
-Status 28 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1 en A4.4.2 afgesloten; A4.4.3a/b/c geaccepteerd; A4.4.3d documentaire vastlegging in draft-PR #83, eindcontrole en acceptatie volgen; A4.4.4–5 en A4.5 open. Operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
+Status 29 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1–3 afgesloten; A4.4.4a/b/c/c-add geaccepteerd; A4.4.4d documentaire vastlegging in draft-PR #83, eindcontrole en acceptatie volgen; A4.4.5 en A4.5 open. Operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
 
 ## A4.0 — A3 referentie
 A1 inventarisatie, A2 compatibiliteit en A3 Playwright-proef afgerond. A3 geaccepteerd 24 december 2026. Koude start: Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58; één interactieve login, vijf exports (663/136/145/463/663 records), 73,4 seconden, seizoen 2026/2027, logout en sluiting. Dit zijn waarnemingen, geen vaste acceptatienormen. A3 stelde zoekfilters in maar niet expliciet alle exportkolommen; onafhankelijkheid van gebruikersinstellingen is nog onbewezen.
@@ -242,3 +242,98 @@ Afmelding en terugkeer aanmeldformulier geslaagd, geen herkende restprocessen, g
 | RP-12 | Opruiming en privacy | Geslaagd |
 
 Alle 18 ontwerpbesluiten en 12 praktijkcriteria expliciet geaccepteerd door Johan. Lege exports, afbreken, vaste extra kolommen, onverwachte kolomstructuur en actieve afwijkende seizoenscorrectie niet praktisch opgetreden; automatische dekking blijft. Geen aanvullende praktijkproef vereist voor deze componentacceptatie. Praktische Windows-verificatie blijft later; groene Windows-CI is geen interactieve praktijkproef. A4.4.4 omvat procesbeheersing, UI, runtime/installatie, distributie en bestaande publicatie-integratie; A4.4.5 integrale technische verificatie; A4.5 integrale functionele acceptatie inclusief veiligheid/afbreken. Geen operationele release of merge door deze acceptatie.
+
+## A4.4.4 — Integratie, praktijkverificatie en UI-acceptatie
+
+A4.4.3d formeel geaccepteerd en A4.4.3 afgesloten; documentaire commit 63a6212445b023a0035cae6281a081861e8c7294, CI 52350533911 en 52350533691 geslaagd. A4.4.4a read-only inventarisatie en 15 INT-besluiten geaccepteerd. A4.4.4b technisch geaccepteerd op b9fbec8a79080c8902e4198a7c227ca472be2a29 (tree c7daf9a37fd7035cf6e1aef46c3517436fc790d5), 2.016 regressietests, 39 afzonderlijke macOS-distributietests, CI 52379231533 en 52379231553 geslaagd. Branch codex/dvk-a4-rpa-integration, main e4b1e525ac4745f2bb12c06208019b33cdce2de2, draft-PR #83. Geen merge.
+
+### Integratiebesluiten en technische bewijsvoering
+
+| ID | Geaccepteerd besluit |
+|---|---|
+| INT-B01 | Worker in dezelfde Python-runtime. |
+| INT-B02 | Procesoverschrijdende exclusiviteit, ook tijdens bevestiging. |
+| INT-B03 | Gescheiden beheer- en pogingmappen. |
+| INT-B04 | Atomische, versiegebonden JSON-registraties. |
+| INT-B05 | Onafhankelijke eigenaarbewaking door supervisor. |
+| INT-B06 | Coöperatief afbreken en gerichte geforceerde beëindiging indien nodig. |
+| INT-B07 | UI-verversing circa één seconde. |
+| INT-B08 | Bestemmingstoestand bij start vastleggen. |
+| INT-B09 | Onafhankelijke resultaatverificatie en hercontrole vóór publicatie. |
+| INT-B10 | Bevestigde publicatie afwikkelen of herstellen, geen afbreken midden in transactie. |
+| INT-B11 | Veilige afwikkeling bij serververlies. |
+| INT-B12 | Historie laatste tien pogingen. |
+| INT-B13 | Playwright 1.66.1 reguliere runtime, lokale Chrome. |
+| INT-B14 | Gerichte overname macOS I3-distributievoorzieningen. |
+| INT-B15 | Windows-installatie in W3, praktische Windows-verificatie na A4. |
+
+Nieuwe modules rpa_application, rpa_process, rpa_platform, rpa_windows, rpa_state, rpa_worker en rpa_ui. macOS eigen procesgroepen; Windows Job Objects (worker vóór uitvoering toegewezen). Coöperatieve controle circa 0,1 s, grace 15 s, verificatie 5 s; voorlopige instellingen, geen gegarandeerde afwikkeltijd. Onbevestigde beëindiging blokkeert vrijgave. Controleregistraties onder RPA-Work; onafhankelijke verificatie van vijf bestanden, hashes, aantallen, signalen, seizoen, tijd en bestemming. Bestaande publicatietransactie en herstel hergebruikt. Geen automatische publicatie, bronvernieuwing of wijziging van planning. Zes UI-toestanden; handmatige route behouden. Playwright vastgepind; macOS-proefdistributie voor ARM64 en x86_64 met 35 vastgepinde pakketten per architectuur, wheel-hashes en uitsluiting van historische code, exports, venvs en sessiegegevens. Geen reguliere release of zelfstandige installatie uitgevoerd. I3-broncommit 86c434c05823d2a238245be3390fed99e06b64c8; PR #78 ongemoeid. Windows-distributiepraktijk blijft open.
+
+INT-01–24 technisch geaccepteerd: 01 expliciete start; 02 zelfde runtime; 03 bedienbaarheid; 04 exclusiviteit; 05 navigatie/sessie; 06 zes toestanden; 07 afbreken; 08 geforceerde beëindiging; 09 eigenaarverlies; 10 blokkeren bij onbevestigde beëindiging; 11 resultaatverificatie; 12 gewijzigde bestanden/bestemming blokkeren; 13 expliciete publicatie; 14 verwerpen; 15 herstel; 16 actualiteit versus geladen context; 17 handmatige route; 18 historie; 19 ontbrekende runtime; 20 Playwright-pin; 21 distributie binnen platformafbakening; 22 regressie; 23 beide CI; 24 geen impliciete publicatie/lading/planningwijziging. 33 nieuwe regressietests, 172 gerichte tests (subset); twaalf aanvankelijke regressies door onbedoeld CSV-laden bij actualiteitsweergave gecorrigeerd, bestaande verwachtingen behouden.
+
+### A4.4.4c — Praktijkacceptatie
+
+Johan accepteerde A4.4.4c formeel op 29 december 2026 op de ongewijzigde technische commit b9fbec8a79080c8902e4198a7c227ca472be2a29. Codex-rapportage en gebruikerswaarnemingen vormen het lokale bewijs; ChatGPT controleerde GitHub-head en CI onafhankelijk. Geïsoleerde macOS ARM64-proef, Python 3.13.15, Streamlit 1.68.0, Playwright 1.66.1, Chrome 159.0.8154.58, reguliere Terminal, afzonderlijke database/configuratie, synthetische uitgangsexports en echte interactieve Sportlink-aanmelding. Geen operationele API-configuratie.
+
+| Poging | Scenario | Uitkomst |
+|---|---|---|
+| 1 | Normale export, tweede tabblad, verversen | Verworpen; 184,4 s |
+| 2 | Integrale publicatie en expliciete bronvernieuwing | Gepubliceerd; 142,6 s |
+| 3 | Afbreken tijdens aanmelden | CANCELLED; 0,56 s |
+| 4 | Afbreken tijdens verwerking (Commissies) | CANCELLED; 2,69 s |
+| 5 | RPA-Chrome sluiten | CANCELLED, LOGOUT_FAILED; klikmoment onbekend |
+| 6 | DVK-browser sluiten en heropenen | Zelfde poging, vijf exports, verworpen; 180,4 s |
+| 7 | Gecontroleerde serverstop | OWNER_LOST; 2,83 s |
+| 8 | Abrupt serververlies | OWNER_LOST; 0,44 s |
+
+Drie volledige exportreeksen, vijf onderbrekingen. Leden 664, Functies 136, Commissies 146, Teams 462, Overzicht per periode 664; totaal 2.072, nul meldingen. Seizoen 2026/2027. Ronde 1: exclusiviteit ook bij bevestiging, voortgang, tweede tabblad en verversen bewezen; verwerping laat oorspronkelijke set intact. Ronde 2: actieve planning 4–10 januari 2027; vijf oorspronkelijke CSV's byte-identiek, hashes en metadata correct, export 28-12-2026 23:18:49 CET, publicatie 23:21:59 CET, seizoen 01-07-2026–30-06-2027. Controlehashes actieve planning, geladen broncontext en functieclassificatie ongewijzigd na publicatie. Expliciete bronvernieuwing 23:24:25 CET: vijf bestanden en metadata geladen, planning/configuratie behouden. Handmatige synthetische import: vijf oorspronkelijke bytesets correct, herkomst manual, exportmoment onbekend, geladen context/planning behouden. Ronde 3: eigen processen en pogingmappen opgeruimd, geen gedeeltelijke publicatie, historie acht, exclusiviteit vrij. Abrupt eigenaarverlies gedetecteerd na 0,037 s. Tijden waargenomen, geen prestatienormen. Bij handmatig sluiten Chrome is serverzijdige afmelding niet bevestigd; lokale afwikkeling wel geslaagd.
+
+| IP | Praktisch acceptatiecriterium | Oordeel |
+|---|---|---|
+| 01 | Geïsoleerde start | Geslaagd |
+| 02 | Begrijpelijke UI en handmatige route | Geslaagd |
+| 03 | Expliciete start | Geslaagd |
+| 04 | Eén aanmelding, vijf exports | Geslaagd |
+| 05 | Voortgang en bedienbaarheid | Geslaagd |
+| 06 | Navigatie, verversing, sessiewisseling | Geslaagd |
+| 07 | Exclusiviteit inclusief bevestiging | Geslaagd |
+| 08 | Gevalideerd resultaat | Geslaagd |
+| 09 | Verwerping en opruiming | Geslaagd |
+| 10 | Expliciete publicatiebevestiging | Geslaagd |
+| 11 | Oorspronkelijke CSV-bytes | Geslaagd |
+| 12 | Metadata en actualiteit | Geslaagd |
+| 13 | Geladen context en planning behouden | Geslaagd |
+| 14 | Expliciete bronvernieuwing | Geslaagd binnen API-afbakening |
+| 15 | Handmatige import | Geslaagd |
+| 16 | Afbreken bij login en verwerking | Geslaagd |
+| 17 | RPA-Chrome sluiten | Geslaagd met afmeldbevinding |
+| 18 | DVK-browser sluiten | Geslaagd |
+| 19 | Serverstop en abrupt verlies | Geslaagd |
+| 20 | Eigen procesketen | Geslaagd, mede automatisch bewijs |
+| 21 | Overige processen beschermd | Geslaagd binnen meetbereik |
+| 22 | Tijdelijke bestanden, historie, exclusiviteit | Geslaagd |
+| 23 | Operationele omgeving ongewijzigd | Geslaagd binnen bestandskenmerkencontrole |
+| 24 | Privacyveilige bewijsvoering | Geslaagd |
+
+Geen interactieve Windows-proef, zelfstandige A4-installatie, werkelijk geforceerde beëindiging van vastgelopen Chrome of afzonderlijke netwerkmeting; automatische tests blijven bewijs voor geforceerde beëindiging, beschadigde registraties, gelijktijdige bevestiging en transactieonderbrekingen. Werkelijke API-responsen niet beproefd. Operationele bestanden gecontroleerd op kenmerken, geen inhoudelijke inspectie van persoonsgegevens. Geen persoonsgegevens, ruwe logs of exports in Git.
+
+### A4.4.4c-add — UI-correctie en schermacceptatie
+
+Technische en functionele acceptatie door Johan op 29 december 2026 op 50e532525e5331054236f4e5f2e9963b33e1b95b. Alleen code/Prototype/dvk/rpa_ui.py, code/Prototype/streamlit_app.py en nieuw tests/test_rpa_ui.py gewijzigd. 40 gerichte tests, vijf nieuwe UI-tests, 2.021 volledige regressietests; CI 52547986501 en 52547986500 geslaagd op exacte commit, onafhankelijk gecontroleerd door ChatGPT. Onderliggende RPA-, publicatie-, metadata-, planning- en installatielogica ongewijzigd.
+
+| Besluit | Geaccepteerde realisatie |
+|---|---|
+| UI-B01 | Automatisch ophalen en handmatig verwerken expliciet benoemd. |
+| UI-B02 | Instructie: alle vijf exports, eenmaal aanmelden. |
+| UI-B03 | Nederlandse lokale datum/tijd inclusief seconden; metadata intact. |
+| UI-B04 | Compacte tabel, Publiceren en Verwerpen naast elkaar. |
+| UI-B05 | Verkorte doelmap, volledig pad via vraagteken door Johan bevestigd. |
+| UI-B06 | Begrijpelijke melding afgebroken poging en niet-bevestigde afmelding; technische registratie behouden. |
+
+Drie synthetische schermtoestanden Gereed, Wacht op bevestiging en Beëindigd gezamenlijk beoordeeld aan de hand van screenshots; alle zes besluiten geaccepteerd. Geen herhaling van acht echte pogingen nodig wegens uitsluitend presentatiewijzigingen. Bekende API- en versie-informatiemeldingen van proefomgeving geen blokkade. Codex meldde eerdere praktijkdatamap niet meer aanwezig op geregistreerd pad; nieuwe synthetische schermproef ruimt bij normale stop automatisch op (getest). Definitieve lokale stop/opruiming nog door Codex te bevestigen; geen claim van volledige verwijdering van alle lokale gegevens.
+
+### Herbevestigd functioneel ontwerp en vervolg
+
+Johan bevestigde expliciet dat publicatie de actieve planning niet reset. Een planner kan tijdens een sessie ontdekken dat iemand inmiddels is ingeroosterd, waardoor open roosterdiensten en openstaande vrijwilligersuren veranderen. Actualisering van Overzicht per periode (CSV) en Sportlink Vrijwilligers (API) moet mogelijk blijven zonder verlies van planningswerk. Ophalen, publiceren en expliciete bronvernieuwing blijven afzonderlijke handelingen; publicatie laat geladen context en planning intact. Waarschuwing blijft: “Publiceren vervangt de vijf bestaande exportbestanden. De geladen broncontext en actieve planning blijven ongewijzigd.” Geen aanvullende inventarisatie of ontwerpwijziging. Volledige historische reconstructie onafhankelijk van CSV's is niet afzonderlijk bewezen en wordt niet geclaimd.
+
+A4.5 toetst expliciet de samenhang van gewijzigde vrijwilligersuren en inroosteringen tijdens actieve planning, echte API-responsen en het afgesproken bronaanroepgedrag. A4.4.5 integrale technische verificatie volgt pas na documentaire acceptatie van A4.4.4d. A4.5, praktische Windows-verificatie en W3 blijven open; geen operationele vrijgave of merge. A4.4.4d documentaire eindcontrole en acceptatie volgen.

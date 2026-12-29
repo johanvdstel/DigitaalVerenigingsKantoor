@@ -1,6 +1,6 @@
 # DVK — Functionele backlog
 
-**Actuele status 28 december 2026 — A4:** W2 gemerged (PR #80); A3 geaccepteerd; A4.0–A4.3 geaccepteerd; A4.4.1 afgesloten (PR #82 gemerged); A4.4.2 afgesloten. A4.4.3a/b/c geaccepteerd; integrale macOS-componentproef geslaagd op `fb53ee20f54a3f598e7e54af2e0f86b8c720e44c` (5 exports, 39 kolommen, 15 selectiecorrecties, 1.983 tests, beide CI-workflows geslaagd). A4.4.3d documentaire vastlegging in [draft-PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83), documentaire eindcontrole en acceptatie volgen. Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md). Daarna A4.4.4–5, A4.5, praktische Windows-verificatie en W3. Geen Sportlink-writeback. Oudere statusnotities zijn historische momentopnamen.
+**Actuele status 29 december 2026 — A4:** W2 gemerged (PR #80); A3 geaccepteerd; A4.0–A4.3 geaccepteerd; A4.4.1 (PR #82), A4.4.2 en A4.4.3 afgesloten. A4.4.4a/b/c en c-add geaccepteerd: drie macOS-praktijkronden, acht pogingen, IP-01–24 binnen proefscope en UI-B01–06; 2.021 regressietests en beide CI-workflows geslaagd op `50e532525e5331054236f4e5f2e9963b33e1b95b`. A4.4.4d documentaire vastlegging in [draft-PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83), eindcontrole en acceptatie volgen. Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md). Daarna A4.4.5, A4.5, praktische Windows-verificatie en W3. Geen Sportlink-writeback. Oudere statusnotities zijn historische momentopnamen.
 
 ### Afzonderlijke verbeterpunten buiten A4
 
