@@ -128,18 +128,18 @@ def test_transition(real_renewal, waiting, monkeypatch, fault):
             assert sources.context.metadata.attempt_id == aid
 
 
-def test_manual_only_after_unavailability(real_renewal, monkeypatch):
+@pytest.mark.parametrize("runtime", [None, "CHROME_MISSING"])
+def test_manual_independent_of_runtime(real_renewal, monkeypatch, runtime):
     db, plan = real_renewal
     directory = app.default_export_directory()
     from test_a4_export_metadata import rpa_inputs
     data, _ = rpa_inputs()
     manual = data, export_set.destination_state(directory), "2026-2027"
-    monkeypatch.setattr(app, "runtime_error", lambda: None)
+    monkeypatch.setattr(app, "runtime_error", lambda: runtime)
     monkeypatch.setattr(app, "start_supervisor", lambda _: None)
-    with pytest.raises(ValueError):
-        app.start_planning(db, PERIOD, plan["previous"], manual)
-    monkeypatch.setattr(app, "runtime_error", lambda: "CHROME_MISSING")
     aid = app.start_planning(db, PERIOD, plan["previous"], manual)
+    with pytest.raises(ValueError):
+        app.start_planning(db, PERIOD, plan["previous"])
     state.save(state.active(), "waiting", stopped=True)
     app.decide(aid, True, supervised=True)
     worker.run(state.attempt_path(aid))
@@ -219,6 +219,10 @@ def test_ui_one_launch_across_navigation_and_second_tab(real_renewal, monkeypatc
     folder, = started
     item = state.active(folder.name)
     assert item["plan"] == plan
+    from test_a4_export_metadata import rpa_inputs
+    manual = rpa_inputs()[0], item["before"], "2026-2027"
+    with pytest.raises(ValueError):
+        app.start_planning(db, PERIOD, plan["previous"], manual)
     with state.lock(state.base() / "supervisor.lock"):
         state.save(item, "running")
         state.write(folder / "status.json", dict(attempt_id=folder.name, step="columns", dataset="leden", number=1))
@@ -249,3 +253,21 @@ def test_recovery_after_sqlite_commit_does_not_repeat_apis(real_renewal, waiting
     app.recover()
     assert state.history()[0]["activated"] and saved(db)[0].session_id == aid
     assert not folder.exists()
+
+@pytest.mark.parametrize("failure", ["invalid", "no_api"])
+def test_manual_rejects_invalid_input_before_activation(real_renewal, monkeypatch, failure):
+    from test_a4_export_metadata import rpa_inputs
+    db, plan = real_renewal
+    before = saved(db)
+    target = app.default_export_directory()
+    original = export_set.destination_state(target)
+    data, _ = rpa_inputs()
+    if failure == "invalid":
+        data["leden"] = b"invalid"
+    else:
+        monkeypatch.delenv("SPORTLINK_CLIENT_ID")
+    monkeypatch.setattr(app, "start_supervisor", lambda _: pytest.fail("unexpected launch"))
+    with pytest.raises(ValueError):
+        app.start_planning(db, PERIOD, plan["previous"], (data, original, "2026-2027"))
+    assert state.active() is None and saved(db) == before
+    assert export_set.destination_state(target) == original

@@ -137,11 +137,6 @@ def _planning_entry(database, identity, session):
                "Bestaande Sportlink-inroosteringen blijven behouden.")
     st.caption("Je meldt je eenmaal aan bij Sportlink. DVK haalt vijf exports op, controleert en publiceert ze automatisch.")
     previous = session.session_id if session else None
-    if rpa_ui.app.fallback_available():
-        try:
-            _render_export_processing(default_export_directory(), database, period, previous)
-        except rpa_ui.app.ERRORS:
-            st.error("Controleer de exportmap in Databronnen.")
     start = st.button("Start nieuwe planning", key="activate-planning", type="primary")
     if session:
         if start:
@@ -157,9 +152,12 @@ def _planning_entry(database, identity, session):
                 st.rerun()
         elif pending is not None:
             st.session_state.pop("planning-close-request")
-    if not start:
-        return
-    _launch(database, period, previous)
+    if start:
+        _launch(database, period, previous)
+    try:
+        _render_export_processing(database, period, previous)
+    except rpa_ui.app.ERRORS:
+        st.error("Controleer de exportmap in Databronnen.")
 
 
 def _launch(database, period, previous, manual=None):
@@ -927,13 +925,16 @@ def _render_configuration_reload(database, identity, session, directory, revisio
                     st.rerun()
 
 
-def _render_export_processing(directory, database, period, previous):
+def _render_export_processing(database, period, previous):
     from dvk.export_set import (
         destination_state, export_signal_counts, possible_assignments,
     )
     from dvk.sportlink_exports import EXPORT_FILENAMES, export_access
 
-    with st.expander("Sportlink-exportbestanden handmatig verwerken"):
+    with st.expander("Sportlink-exportbestanden handmatig verwerken", expanded=False):
+        st.caption("Gebruik deze mogelijkheid uitsluitend wanneer automatisch ophalen via Sportlink "
+                   "niet mogelijk is. Selecteer de vijf handmatig verkregen exportbestanden.")
+        directory = default_export_directory()
         rpa_ui.destination(directory)
         selected = st.file_uploader(
             "Selecteer de vijf reguliere Sportlink-exportbestanden",

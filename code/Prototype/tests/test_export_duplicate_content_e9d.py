@@ -26,8 +26,7 @@ def target_bytes(folder):
     return {dataset: (folder / name).read_bytes() for dataset, name in EXPORT_FILENAMES.items()}
 
 
-def test_duplicate_upload_rejected_before_assignment_without_changing_planning(sources, tmp_path, monkeypatch):
-    monkeypatch.setattr("dvk.rpa_application.fallback_available", lambda: True)
+def test_duplicate_upload_rejected_before_assignment_without_changing_planning(sources, tmp_path):
     folder, calls = sources
     app, database = open_page(tmp_path)
     app.button(key="nav-planning").click().run()
@@ -65,8 +64,7 @@ def test_direct_publish_rejects_duplicate_bytes_before_any_staging(sources):
     assert not calls
 
 
-def test_distinct_ambiguous_uploads_can_be_assigned_and_published(sources, tmp_path, monkeypatch):
-    monkeypatch.setattr("dvk.rpa_application.fallback_available", lambda: True)
+def test_distinct_ambiguous_uploads_can_be_assigned_and_published(sources, tmp_path):
     folder, calls = sources
     app, _ = open_page(tmp_path)
     app.button(key="nav-planning").click().run()

@@ -16,14 +16,26 @@ def view(monkeypatch, item=None, history=None):
     return page
 
 
-def test_ready_and_manual_route(tmp_path):
+@pytest.mark.parametrize("outcome", [None, "gestart", "afgebroken"])
+def test_ready_and_manual_route(tmp_path, outcome):
+    if outcome:
+        state = rpa_ui.state
+        state.finish(dict(id="a"*32, started=state.now(), phase="processing", plan={"previous": None},
+                          activated=outcome == "gestart", published=outcome == "gestart"), outcome)
     page = app_at(tmp_path)
     page.button(key="nav-sources").click().run()
     assert not page.exception
     assert not any(b.key == "rpa-start" for b in page.button)
     page.button(key="nav-planning").click().run()
     assert any("vijf exports" in c.value for c in page.caption)
-    assert not any(e.label == "Sportlink-exportbestanden handmatig verwerken" for e in page.expander)
+    panel, = [e for e in page.expander if e.label == "Sportlink-exportbestanden handmatig verwerken"]
+    assert not panel.proto.expanded
+    assert panel.get("file_uploader")[0].key == "export-set-upload"
+    assert panel.caption[0].value == (
+        "Gebruik deze mogelijkheid uitsluitend wanneer automatisch ophalen via Sportlink niet mogelijk is. "
+        "Selecteer de vijf handmatig verkregen exportbestanden.")
+    elements = list(page.main)
+    assert elements.index(panel) > elements.index(page.button(key="activate-planning"))
 
 
 @pytest.mark.parametrize("stamp,local", [

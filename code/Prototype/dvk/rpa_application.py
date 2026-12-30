@@ -45,11 +45,6 @@ def configure(value):
         return save_export_directory(value)
 
 
-def fallback_available():
-    rows = state.history()
-    return bool(rows and rows[0].get("fallback")) or bool(runtime_error())
-
-
 def start_planning(database, period, previous, manual=None):
     from .new_planning import NewPlanningApplicationService, planner_identity
     from .sportlink_config import load_sportlink_client_id
@@ -78,7 +73,7 @@ def start(plan=None, manual=None):
             item["plan"] = plan
         if manual:
             data, expected, season = manual
-            if not plan or not fallback_available() or expected != before:
+            if not plan or expected != before:
                 raise ValueError("Controleer de handmatige terugval en bestemming opnieuw.")
             validation = validate_export_set(data)
             item.update(manual=True, hashes=dict(validation.sha256),

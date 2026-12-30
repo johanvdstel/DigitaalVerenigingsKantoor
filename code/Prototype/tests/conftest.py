@@ -83,4 +83,3 @@ def synthetic_planning_start(monkeypatch, request):
     if "real_renewal" in request.fixturenames:
         return
     monkeypatch.setattr(app, "start_planning", staged_start)
-    monkeypatch.setattr(app, "fallback_available", lambda: False)

@@ -273,8 +273,7 @@ def test_o2_no_usable_match_on_selected_day_keeps_full_program(monkeypatch, app_
     streamlit.expander.assert_called_once_with("Volledig programma · 1 wedstrijden")
 
 
-def test_upload_ui_preserves_planning_until_confirmation(sources, tmp_path, monkeypatch):
-    monkeypatch.setattr("dvk.rpa_application.fallback_available", lambda: True)
+def test_upload_ui_preserves_planning_until_confirmation(sources, tmp_path):
     folder, calls = sources
     app, database = open_page(tmp_path)
     app.button(key="nav-planning").click().run()
@@ -287,6 +286,9 @@ def test_upload_ui_preserves_planning_until_confirmation(sources, tmp_path, monk
     original = destination_state(folder)
     calls.clear()
     app.button(key="start-new-planning").click().run()
+    app.button(key="activate-planning").click().run()
+    app.button(key="cancel-close-planning").click().run()
+    assert not calls and snapshot(database) == before
     files = exports(members=[dict(pid="M1", born="ongeldig", team="O17-1")])
     uploader = next(widget for widget in app.get("file_uploader") if widget.key == "export-set-upload")
     uploader.set_value([(f"upload-{index}.csv", data, "text/csv")
