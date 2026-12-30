@@ -40,6 +40,7 @@ def exports(*, members=None, functions=(), hours=None):
     members = members or [dict(pid='M1', born='01-01-1990', team='O17-1', number='17')]
     member_rows = [{'Rel. code': m['pid'], 'Naam': 'Synthetisch lid ' + m['pid'], 'Geb.dat.': m['born'],
                     'Lidstatus': 'Definitief', 'Lidsoort': 'Bondslid', 'Status lidmaatschap': '',
+                    "Achternaam": "", "Voorletter(s)": "", "Tussenvoegsel(s)": "", "Roepnaam": "", "Afmelddatum": "",
                     'Postcode': '8000AA', 'Huisnummer': m.get('number', '17'), 'Toevoeging': ''} for m in members]
     team_rows = [{'Rel. code': m['pid'], 'Team': m['team'], 'Teamsoort': 'Bond',
                   'Teamrol': 'Teamspeler', 'Spelend lid': 'Ja', 'Speeldag': 'Zaterdag'} for m in members]

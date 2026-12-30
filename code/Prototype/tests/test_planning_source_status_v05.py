@@ -114,7 +114,16 @@ def test_volunteer_failure_preserves_last_success_time_and_usability():
 def test_ui_shows_complete_table_and_refresh_preserves_planning(operational_page):
     app, _, observed = operational_page
     app.button(key="nav-sources").click().run()
+    import json
     csv_rows, api_rows, history_rows = (table.value for table in app.dataframe)
+    columns = json.loads(app.dataframe[0].proto.columns)
+    assert columns["Databron"]["pinned"] and columns[TIME]["width"] == 150
+    assert columns["Toelichting"]["hidden"]
+    notes = [t.value for panel in app.expander if panel.label == "Toelichting per bron" for t in panel.text]
+    for table in (csv_rows, api_rows, history_rows):
+        for row in table.to_dict("records"):
+            if row["Toelichting"]:
+                assert f"{row['Databron']} · {row['Toelichting']}" in notes
     assert csv_rows.Databron.tolist() + history_rows.Databron.tolist() + api_rows.Databron.tolist() == list(indexed())
     assert api_rows.columns.tolist() == [
         'Databron', 'Type', TIME, 'Status', 'Bruikbaarheid', 'Toelichting']
@@ -123,10 +132,10 @@ def test_ui_shows_complete_table_and_refresh_preserves_planning(operational_page
     assert historical_row['Verplicht'] == 'Nee'
     assert historical_row['Beschikbaarheid'] == 'Ontbreekt'
     assert len(observed) == 1
-    app.button(key='load-candidate-sources').click().run()
+    assert not any(b.key == 'load-candidate-sources' for b in app.button)
     app.button(key='nav-planning').click().run()
     assert not app.exception
-    assert len(observed) == 2
+    assert len(observed) == 1
     assert 'selected_service_id' in app.session_state
 
 

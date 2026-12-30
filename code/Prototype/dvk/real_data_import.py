@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import csv
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from . import export_contracts
 from .football_participation import is_bond_team_player
 from .sportlink_exports import EXPORT_FILENAMES, default_export_directory, export_path, read_export_text, export_access, is_export_name
 from contextlib import ExitStack
@@ -129,7 +131,7 @@ _DEFAULT_DUTY_EXPORT = object()
 class SportlinkRealDataAdapter:
     """Read-only v0.4 adapter. Sportlink field names live only in this layer."""
 
-    BIRTH_DATE_COLUMNS = ("Geb.dat.", "Geboortedatum", "Geb. dat.")
+    BIRTH_DATE_COLUMNS = export_contracts.BIRTH_DATE_COLUMNS
 
     @classmethod
     def birth_date_value(cls, row):
@@ -137,13 +139,8 @@ class SportlinkRealDataAdapter:
         return next((value for field in cls.BIRTH_DATE_COLUMNS
                      if (value := cls.value(row, field))), "")
 
-    REQUIRED_COLUMNS = {
-        "leden": {"Rel. code", "Naam", "Lidstatus", "Lidsoort", "Status lidmaatschap"},
-        "functies": {"Rel. code", "Functie"},
-        "commissies": {"Rel. code", "Commissie", "Functie"},
-        "vrijwilligers_periode": {"Relatiecode", "Verplichte punten", "Gecorrigeerde punten", "Voldaan", "Nog ingedeeld", "Niet ingedeeld"},
-        "teams": {"Rel. code", "Team", "Teamrol", "Spelend lid"},
-    }
+    REQUIRED_COLUMNS = {key: frozenset(export_contracts.required_columns(key))
+                        for key in export_contracts.CONTRACTS}
 
     def load_exports(self, *, members_path=None, functions_path=None, committees_path=None,
                      duty_path=_DEFAULT_DUTY_EXPORT, teams_path=None,
@@ -219,17 +216,22 @@ class SportlinkRealDataAdapter:
         persons, memberships, football = [], [], []
         for pid, variants in grouped.items():
             if len(variants) > 1:
-                signals.append(DataQualitySignal("DUPLICATE_PERSON_SOURCE_RECORD", "WARNING", "leden", pid,
-                                                 f"{len(variants)} bronregels met dezelfde Rel. code"))
-            identities = {(self.value(r, "Naam"), self.birth_date_value(r)) for r in variants}
-            if len(identities) > 1:
-                signals.append(DataQualitySignal("CONFLICTING_DUPLICATE_IDENTITY", "ERROR", "leden", pid,
-                                                 "Dubbele Rel. code heeft conflicterende naam/geboortedatum"))
-                continue
-            status_dates = {(self.value(r, "Lidstatus"), self.value(r, "Afmelddatum")) for r in variants}
-            if len(status_dates) > 1:
-                signals.append(DataQualitySignal("CONFLICTING_DUPLICATE_MEMBERSHIP", "ERROR", "leden", pid,
-                                                 "Dubbele Rel. code heeft conflicterende lidstatus of afmelddatum"))
+                signals.append(DataQualitySignal("DUPLICATE_PERSON_SOURCE_RECORD", "ERROR", "leden", pid,
+                                                 f"{len(variants)} bronregels met dezelfde Rel. code. "
+                                                 "Laat de ledenadministratie dit corrigeren."))
+                identities = {(self.value(r, "Naam"), self.birth_date_value(r)) for r in variants}
+                if len(identities) > 1:
+                    signals.append(DataQualitySignal("CONFLICTING_DUPLICATE_IDENTITY", "ERROR", "leden", pid,
+                                                     "Dubbele Rel. code heeft conflicterende naam/geboortedatum"))
+                status_dates = {(self.value(r, "Lidstatus"), self.value(r, "Afmelddatum")) for r in variants}
+                if len(status_dates) > 1:
+                    signals.append(DataQualitySignal("CONFLICTING_DUPLICATE_MEMBERSHIP", "ERROR", "leden", pid,
+                                                     "Dubbele Rel. code heeft conflicterende lidstatus of afmelddatum"))
+                for key, code in ((self.address_key, "CONFLICTING_MEMBER_ADDRESS"),
+                                  (self.parent_key, "CONFLICTING_PARENT_DATA")):
+                    if len({key(r) for r in variants}) > 1:
+                        signals.append(DataQualitySignal(code, "WARNING", "leden", pid,
+                                                         "Dubbele ledenregels bevatten tegenstrijdige brongegevens"))
                 continue
             row = variants[0]
             termination = self.value(row, "Afmelddatum")
@@ -260,21 +262,13 @@ class SportlinkRealDataAdapter:
                                                 self.value(row, "Naam ouder/verzorger 2") or None),
                                   street_name=self.value(row, "Straatnaam") or None,
                                   city=self.value(row, "Plaats") or None,
-                                  contact_via_parent=self.optional_bool(self.value(row, "Contact via ouder/verzorger")),
-                                  address_conflicting=len({self.address_key(r) for r in variants}) > 1,
-                                  parent_data_conflicting=len({self.parent_key(r) for r in variants}) > 1))
+                                  contact_via_parent=self.optional_bool(self.value(row, "Contact via ouder/verzorger"))))
             for field in ("Geb.dat.", "Straatnaam", "Huisnummer", "Toevoeging", "Postcode", "Plaats",
                           "Contact via ouder/verzorger", "Naam ouder/verzorger 1", "Naam ouder/verzorger 2"):
-                for variant_index, variant in enumerate(variants, 1):
-                    if field in variant:
-                        provenance.append(self.prov("leden", f"{pid}:{variant_index}", imported_at, source_period,
-                                                    source_field=field, source_value=variant[field],
-                                                    normalized_value=self.value(variant, field)))
-            for conflicting, code in ((persons[-1].address_conflicting, "CONFLICTING_MEMBER_ADDRESS"),
-                                      (persons[-1].parent_data_conflicting, "CONFLICTING_PARENT_DATA")):
-                if conflicting:
-                    signals.append(DataQualitySignal(code, "WARNING", "leden", pid,
-                                                     "Dubbele ledenregels bevatten tegenstrijdige brongegevens"))
+                if field in row:
+                    provenance.append(self.prov("leden", f"{pid}:1", imported_at, source_period,
+                                                source_field=field, source_value=row[field],
+                                                normalized_value=self.value(row, field)))
             raw_status = self.value(row, "Lidstatus")
             status = raw_status.casefold()
             end_date = self.parse_date(termination)
@@ -424,7 +418,7 @@ class SportlinkRealDataAdapter:
         return cls.read_rows_text(text, dataset, name=path.name)
 
     @classmethod
-    def read_rows_text(cls, text: str, dataset: str, *, name="CSV", strict=False) -> list[dict[str, str]]:
+    def read_rows_text(cls, text: str, dataset: str, *, name="CSV", strict=False, profile="manual") -> list[dict[str, str]]:
         try:
             delimiter = csv.Sniffer().sniff(text[:8192], delimiters=";,\t").delimiter
         except csv.Error:
@@ -432,24 +426,18 @@ class SportlinkRealDataAdapter:
         reader = csv.DictReader(text.splitlines(), delimiter=delimiter, strict=strict)
         if strict and reader.fieldnames and len(set(reader.fieldnames)) != len(reader.fieldnames):
             raise ValueError(f"{name}: dubbele CSV-kolomkoppen.")
-        missing = cls.REQUIRED_COLUMNS[dataset] - set(reader.fieldnames or ())
+        missing = export_contracts.missing_columns(dataset, reader.fieldnames or (), profile)
         if missing:
             raise ValueError(f"{name}: missing columns: {', '.join(sorted(missing))}")
-        if dataset == "leden" and not (set(cls.BIRTH_DATE_COLUMNS) & set(reader.fieldnames or ())):
-            raise ValueError(f"{name}: missing columns: Geb.dat. (of Geboortedatum of Geb. dat.)")
         return list(reader)
 
     @classmethod
     def read_volunteer_persons(cls, text: str) -> tuple[Person, ...]:
         rows = cls.read_rows_text(text.lstrip("\ufeff"), "leden")
-        variants = {}
-        for row in rows:
-            pid = cls.value(row, "Rel. code")
-            variants.setdefault(pid, set()).add(tuple(sorted(
-                (key, (value or "").strip()) for key, value in row.items() if key is not None)))
+        counts = Counter(cls.value(row, "Rel. code") for row in rows)
         return tuple(Person(cls.value(row, "Rel. code"), cls.value(row, "Naam"),
                             sportlink_name=cls.sportlink_name(row),
-                            volunteer_identity_conflicting=len(variants[cls.value(row, "Rel. code")]) > 1)
+                            volunteer_identity_conflicting=counts[cls.value(row, "Rel. code")] > 1)
                      for row in rows if cls.value(row, "Rel. code"))
 
     @staticmethod

@@ -157,10 +157,20 @@ def test_ui_new_planning_cancel_and_confirm(tmp_path):
     before = rows(db)
     app.button(key='start-new-planning').click().run()
     app.button(key='activate-planning').click().run()
-    assert 'niet meer nodig' in app.warning[0].value
+    assert app.button(key='resume-planning').proto.type == 'primary'
+    assert not any(b.key == 'activate-planning' for b in app.button)
+    confirm = app.button(key='confirm-close-planning')
+    assert confirm.proto.type == 'primary'
+    actions, = [block for block in app.get("flex_container")
+                if [b.key for b in block.button] == [confirm.key, "cancel-close-planning"]]
+    assert actions.proto.flex_container.direction == actions.proto.flex_container.HORIZONTAL
+    assert app.get('file_uploader')
+    assert any('niet meer nodig' in m.value for m in app.warning)
     assert 'Sportlink' in app.warning[0].value
     app.button(key='cancel-close-planning').click().run()
     assert rows(db) == before
+    assert app.button(key='activate-planning').proto.type == 'primary'
+    assert not any(b.key == 'confirm-close-planning' for b in app.button)
     previous = current(db)
     app.button(key='activate-planning').click().run()
     app.button(key='confirm-close-planning').click().run()

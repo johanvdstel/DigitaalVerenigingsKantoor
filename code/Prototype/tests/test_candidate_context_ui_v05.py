@@ -25,10 +25,22 @@ def candidate_checks(app):
     return [checkbox for checkbox in app.checkbox if (checkbox.key or "").startswith("candidate-pick-")]
 
 
-def refresh_candidate_sources(app):
-    app.button(key="nav-sources").click().run()
-    app.button(key="load-candidate-sources").click().run()
-    app.button(key="nav-planning").click().run()
+def refresh_candidate_sources(app, context=None):
+    if context is not None:
+        from unittest.mock import patch
+
+        def synthetic(self, **kwargs):
+            kwargs["before_programma"]()
+            return context
+
+        with patch.object(CandidateContextApplicationService, "load", synthetic):
+            return refresh_candidate_sources(app)
+    app.button(key="start-new-planning").click().run()
+    app.date_input(key="planning-from").set_value(PERIOD.start).run()
+    app.button(key="activate-planning").click().run()
+    app.button(key="confirm-close-planning").click().run()
+    if not app.error and duty_buttons(app):
+        duty_buttons(app)[0].click().run()
 
 
 @pytest.fixture
@@ -46,9 +58,7 @@ def operational_page(tmp_path, monkeypatch):
     assert observed == []
     refresh_candidate_sources(app)
     assert observed == [PERIOD]
-    assert sync(db, load_shift_catalog(), {})[0] is None
-    app.run()
-    duty_buttons(app)[0].click().run()
+    assert candidate_buttons(app)
     return app, db, observed
 
 
@@ -75,7 +85,7 @@ def test_operational_candidates_have_names_hours_and_human_approval(operational_
     assert any((b.key or '').startswith('planner-undo-duty-') for b in app.button)
 
 
-def test_failed_refresh_replaces_candidates_with_explicit_program_error(operational_page, monkeypatch):
+def test_failed_program_preserves_previous_candidates(operational_page, monkeypatch):
     app, db, _ = operational_page
     refresh_candidate_sources(app)
     assert bool(candidate_buttons(app))
@@ -86,15 +96,14 @@ def test_failed_refresh_replaces_candidates_with_explicit_program_error(operatio
     monkeypatch.setattr(CandidateContextApplicationService, 'load', failure)
     refresh_candidate_sources(app)
     assert not app.exception
-    assert any('Programma API niet beschikbaar' in e.value for e in app.error)
-    assert not bool(candidate_buttons(app))
-    assert not any('Geen wedstrijd' == t.value for t in app.markdown)
-    assert any('Wedstrijdcontext onbekend' in t.value for t in app.info)
+    assert any("Programma" in e.value for e in app.error)
+    app.button(key="resume-planning").click().run()
+    assert app.session_state["candidate-context"] == ctx
     with db.unit_of_work() as uow:
         assert not PlanningApplicationService(IDENTITY, uow=uow).active_planning()
 
 
-def test_failed_csv_refresh_cannot_retain_previous_proposals(operational_page, monkeypatch):
+def test_failed_csv_refresh_preserves_previous_context(operational_page, monkeypatch):
     app, _, _ = operational_page
     refresh_candidate_sources(app)
     assert bool(candidate_buttons(app))
@@ -105,10 +114,11 @@ def test_failed_csv_refresh_cannot_retain_previous_proposals(operational_page, m
     assert not app.exception
     assert any('onleesbare CSV' in e.value for e in app.error)
     assert not bool(candidate_buttons(app))
-    assert 'candidate-context' not in app.session_state
+    app.button(key='resume-planning').click().run()
+    assert app.session_state['candidate-context'].program is not None
 
 
-def test_failed_candidate_refresh_reaches_other_browser_on_rerun(operational_page, monkeypatch):
+def test_failed_candidate_refresh_preserves_other_browser_on_rerun(operational_page, monkeypatch):
     first, db, observed = operational_page
     assert candidate_buttons(first)
     seed_work(db, load_shift_catalog().bindings(PERIOD)[0].service)
@@ -140,9 +150,8 @@ def test_failed_candidate_refresh_reaches_other_browser_on_rerun(operational_pag
     first.run()
     assert not first.exception and calls == [PERIOD] and observed == [PERIOD]
     assert first.session_state["selected_service_id"]
-    assert any("onleesbare CSV" in item.value for item in first.error)
-    assert not bool(candidate_buttons(first))
-    assert proposal_run_key not in first.session_state
+    assert not first.error and candidate_buttons(first)
+    assert proposal_run_key in first.session_state
     assert snapshot(db) == before
 
 
@@ -169,8 +178,7 @@ def test_person_warnings_do_not_show_global_csv_refresh_error(operational_page, 
     write_rows(data, 'leden', members)
     from test_candidate_context_v05 import context
     ctx = replace(context(data), period=PERIOD)
-    monkeypatch.setattr(CandidateContextApplicationService, 'load', lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     assert not app.exception
     assert 'Synthetisch lid M1' in [button.label for button in candidate_buttons(app)]
     assert not 'Synthetisch lid M2' in [button.label for button in candidate_buttons(app)]
@@ -198,8 +206,7 @@ def test_no_exception_input_and_emergency_visible_with_explicit_approval(
                 uncertainties=item.proposal.uncertainties + ('temporary_planning_same_day_emergency',)))
                 for item in result.planned))
         monkeypatch.setattr(CandidateContextApplicationService, 'propose', propose_with_temporary_reason)
-    monkeypatch.setattr(CandidateContextApplicationService,'load',lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     # Select Saturday, while the only player has Sunday as team matchday.
     saturday = next(b.service for b in load_shift_catalog().bindings(PERIOD)
                     if b.service.starts_at.weekday()==5)
@@ -236,8 +243,7 @@ def test_unlinked_program_match_warns_and_does_not_hide_candidates(operational_p
 
     app, _, _ = operational_page
     ctx = replace(context(rows=[row('CKC Onbekend', wedstrijddatum=f'{PERIOD.start}T11:00:00+02:00')]), period=PERIOD)
-    monkeypatch.setattr(CandidateContextApplicationService, 'load', lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     assert not app.exception and not app.error
     assert [button.label for button in candidate_buttons(app)] == ['Synthetisch lid M1']
     assert any('1 wedstrijd is niet meegenomen' in warning.value for warning in app.warning)

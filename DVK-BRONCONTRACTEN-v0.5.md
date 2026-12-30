@@ -1,8 +1,8 @@
 # DVK v0.5 — Broncontracten voor zeven Sportlink-bronnen
 
-## Geaccepteerd toekomstig A4-broncontract (27 december 2026; nog niet geïmplementeerd)
+## A4-broncontract voor de vijf exports (A4.4.2b)
 
-Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md) voor de volledige definities en validatieregels. Onderstaande tabel vervangt bij A4-acceptatie de afwijkende oudere minimumdefinities; tot dan beschrijven de bestaande secties de huidige baseline.
+Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md) voor de volledige definities en validatieregels. De tabel bepaalt de verplichte headers in deze implementatie. De oudere minimumdefinities verderop zijn historisch. De technische definitie staat in [export_contracts.py](code/Prototype/dvk/export_contracts.py). Een verplichte header kan een lege waarde bevatten. De bestaande waarderegels blijven gelden.
 
 | Bron | Algemeen verplicht | Aanvullend voor RPA |
 |---|---|---|
@@ -12,7 +12,13 @@ Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md) voor de volledige definities 
 | Teams | Rel. code; Team; Teamrol; Spelend lid; Teamsoort; Speeldag | Naam |
 | Overzicht per periode | Relatiecode; Verplichte punten; Gecorrigeerde punten; Voldaan; Nog ingedeeld; Niet ingedeeld | Volledige naam |
 
-39 RPA-kolommen, 30 algemeen verplicht. Kolomvolgorde irrelevant, onbekende extra kolommen zonder invloed; originele bytes behouden. Geboortedatumaliases behouden. Dubbele Leden-relatiecodes (ook identiek) alle betrokken regels ongeldig, signaleren en betrokken personen uitsluiten, overige leden verwerken. Functies/Commissies/Teams mogen meerdere registraties per code hebben; optionele datumvelden behouden. V-03 is qua ontwerp beslist: Teamsoort en Speeldag verplicht; implementatie en tests volgen in A4. BL-07 is reeds functioneel afgesloten, geen nieuwe verificatie van urenoverdracht. Overzicht: bestaande formule en persoonsgerichte foutafhandeling behouden; actueel seizoen controleren en metadata vastleggen. Blokkerende setfout verhindert publicatie, individuele administratieve fout niet automatisch. Zie ontwerp voor details.
+39 RPA-kolommen, 30 algemeen verplicht. Kolomvolgorde irrelevant, onbekende extra kolommen zonder invloed; originele bytes behouden. Geboortedatumaliases behouden. Dubbele Leden-relatiecodes (ook identiek) alle betrokken regels ongeldig, signaleren en betrokken personen uitsluiten, overige leden verwerken. Functies/Commissies/Teams mogen meerdere registraties per code hebben; optionele datumvelden behouden. V-03 is technisch verwerkt. Teamsoort en Speeldag zijn verplichte headers. BL-07 is reeds functioneel afgesloten, geen nieuwe verificatie van urenoverdracht. Overzicht: bestaande formule en persoonsgerichte foutafhandeling behouden; actueel seizoen controleren en metadata vastleggen. Blokkerende setfout verhindert publicatie, individuele administratieve fout niet automatisch. Zie ontwerp voor details.
+
+### Publicatie en bronactualiteit
+
+De profielen \`manual\` en \`rpa\` gebruiken dezelfde setvalidatie. Bij een bevestigde vervanging publiceert DVK de vijf ongewijzigde bestanden en \`.dvk-export-metadata.json\` in één herstelbare transactie. Een onafgeronde transactie blokkeert bronimport tot betrouwbaar herstel. Bestaande vijfbestandsregisters blijven herstelbaar.
+
+Het bestand bevat versie, poging-ID, herkomst, export- en publicatiemoment, seizoen en grenzen, recordaantallen inclusief afgekeurde regels en SHA-256 per oorspronkelijk bestand. RPA vereist een bekend exportmoment en bevestigd actueel seizoen (1 juli t/m 30 juni, Europe/Amsterdam). Handmatige import laat onbewezen gegevens leeg. De controle gebruikt de fysieke bytes en recordaantallen binnen de beschermde leesactie. Ontbrekende of onbetrouwbare metadata laten de exportactualiteit onbekend. Een geldige CSV-set blijft dan bruikbaar.
 
 ## Geldende bronafspraken van Iteratie 11
 
@@ -26,7 +32,7 @@ Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md) voor de volledige definities 
 
 ### Exportselecties en laadgedrag
 
-Selecteer de relevante velden volgens de actuele tabellen per bron hieronder. Gebruik de relatiecode voor identiteit en de naam voor leesbaarheid. Teamsoort, Teamrol en Spelend lid moeten samen op dezelfde registratie staan voor B-02. De reguliere speeldag is van belang voor het onderscheiden van gelijknamige teams en voor het bestaande weekendbeleid. Voor Teams is een functieveld geen vervanging voor de afzonderlijke Functies- of Commissies-bron. Geb.dat. heeft voorrang als eerste gevulde ondersteunde geboortedatumkolom. Geb. dat. is mede toegestaan. Deze aanwijzingen sluiten aan op de [historische exportselectie-uitvraag](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/26). De veldtabellen bepalen de geldende vereisten.
+Selecteer de relevante velden volgens de A4-tabel bovenaan. Gebruik de relatiecode voor identiteit en de naam voor leesbaarheid. Teamsoort, Teamrol en Spelend lid moeten samen op dezelfde registratie staan voor B-02. De reguliere speeldag is van belang voor het onderscheiden van gelijknamige teams en voor het bestaande weekendbeleid. Voor Teams is een functieveld geen vervanging voor de afzonderlijke Functies- of Commissies-bron. Geb.dat. heeft voorrang als eerste gevulde ondersteunde geboortedatumkolom. Geb. dat. is mede toegestaan. Deze aanwijzingen sluiten aan op de [historische exportselectie-uitvraag](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/26). De veldtabellen bepalen de geldende vereisten.
 
 Een expliciete nieuwe planning of bevestigde periodewisseling laadt beide API’s en lokale bronnen. Navigeren, gewone plannerhandelingen en hervatten lezen de vastgelegde broncontext terug. Kandidatenbronnen vernieuwen laadt Programma en de lokale bronnen. Vrijwilligers synchroniseren laadt feitelijke inroosteringen en de benodigde ledenbron. Exportvervanging vernieuwt een actieve planning niet automatisch. Bevestigde configuratievervanging beëindigt een bestaande planning; de gebruiker start zelf desgewenst een nieuwe planning.
 

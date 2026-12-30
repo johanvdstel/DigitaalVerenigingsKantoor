@@ -19,11 +19,13 @@ def exports(tmp_path, member_rows=None, duty_rows=None):
     duty_rows = duty_rows or [["P1", "10", "0", "2", "3", "5"]]
     return dict(
         members_path=write_csv(tmp_path, "leden.csv",
-            ["Rel. code", "Naam", "Geboortedatum", "Lidstatus", "Lidsoort", "Status lidmaatschap", "Spelactiviteiten (bond)", "Extra kolom"], member_rows),
+            ["Rel. code", "Naam", "Geboortedatum", "Lidstatus", "Lidsoort", "Status lidmaatschap", "Spelactiviteiten (bond)", "Extra kolom"]
+            + ["Afmelddatum", "Postcode", "Huisnummer", "Toevoeging", "Achternaam", "Voorletter(s)", "Tussenvoegsel(s)", "Roepnaam"],
+            [row + [""] * 8 for row in member_rows]),
         functions_path=write_csv(tmp_path, "functies.csv", ["Rel. code", "Functie"], [["P1", "Trainer Pupillen"], ["P1", "Vice-voorzitter"]]),
         committees_path=write_csv(tmp_path, "commissies.csv", ["Rel. code", "Commissie", "Functie"], [["P1", "Jeugdcommissie", "commissielid"]]),
         duty_path=write_csv(tmp_path, "duty.csv", ["Relatiecode", "Verplichte punten", "Gecorrigeerde punten", "Voldaan", "Nog ingedeeld", "Niet ingedeeld"], duty_rows),
-        teams_path=write_csv(tmp_path, "teams.csv", ["Rel. code", "Team", "Teamsoort", "Teamrol", "Spelend lid"], [["P1", "Senioren 8", "Bond", "Teamspeler", "Ja"]]),
+        teams_path=write_csv(tmp_path, "teams.csv", ["Rel. code", "Team", "Teamsoort", "Teamrol", "Spelend lid", "Speeldag"], [["P1", "Senioren 8", "Bond", "Teamspeler", "Ja", "Zaterdag"]]),
     )
 
 
@@ -38,7 +40,7 @@ def test_r01_imports_one_canonical_person_per_relation_code(tmp_path):
     assert result.memberships[0].plays_football is True
 
 
-def test_r02_duplicate_relation_code_is_consolidated_and_signalled(tmp_path):
+def test_r02_duplicate_relation_code_is_rejected_and_signalled(tmp_path):
     rows = [
         ["MGCD323", "Mes, N.J.E.F.", "24-01-2001", "Afgemeld", "Oud bondslid", "oud lid", "", "x"],
         ["MGCD323", "Mes, N.J.E.F.", "24-01-2001", "Afgemeld", "Oud relatie", "oud lid", "", "x"],
@@ -49,8 +51,9 @@ def test_r02_duplicate_relation_code_is_consolidated_and_signalled(tmp_path):
         text = path.read_text().replace("P1", "MGCD323")
         path.write_text(text)
     result = SportlinkRealDataAdapter().load_exports(**paths)
-    assert len(result.persons) == 1
-    assert any(s.code == "DUPLICATE_PERSON_SOURCE_RECORD" for s in result.signals)
+    assert not result.persons and not result.memberships
+    assert not (result.roles or result.committees or result.team_memberships or result.duty_records)
+    assert any(s.severity == "ERROR" and s.code == "DUPLICATE_PERSON_SOURCE_RECORD" for s in result.signals)
 
 
 def test_r03_unknown_extra_columns_are_tolerated(tmp_path):
@@ -126,7 +129,7 @@ def test_non_numeric_duty_value_is_explicit_data_quality_error(tmp_path):
 def test_unknown_playing_member_value_is_signalled(tmp_path):
     paths = exports(tmp_path)
     paths["teams_path"].write_text(
-        "Rel. code;Team;Teamrol;Spelend lid\nP1;Senioren 8;Teamspeler;Onbekend",
+        "Rel. code;Team;Teamrol;Spelend lid;Speeldag;Teamsoort\nP1;Senioren 8;Teamspeler;Onbekend;Zaterdag;",
         encoding="utf-8",
     )
     result = SportlinkRealDataAdapter().load_exports(**paths)
@@ -147,7 +150,7 @@ def test_role_provenance_keeps_source_and_normalized_value(tmp_path):
 def test_v02_real_birth_date_column_and_conflicting_termination_dates(tmp_path):
     paths = exports(tmp_path)
     member = paths["members_path"]
-    member.write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026", encoding="utf-8")
+    member.write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;;;;;;;;\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026;;;;;;;", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert not result.persons
     assert any(signal.code == "CONFLICTING_DUPLICATE_MEMBERSHIP" for signal in result.signals)
@@ -162,7 +165,7 @@ def test_v03_distinct_trainer_roles_are_preserved(tmp_path):
 
 def test_v01_bond_conditions_must_match_same_team_row(tmp_path):
     paths = exports(tmp_path)
-    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid\nP1;Recreatief;Recreatief;Teamspeler;Ja\nP1;Senioren;Bond;Trainer;Ja", encoding="utf-8")
+    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\nP1;Recreatief;Recreatief;Teamspeler;Ja;Zaterdag\nP1;Senioren;Bond;Trainer;Ja;Zaterdag", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert not result.memberships[0].plays_football
     assert not result.football_participations[0].plays_football
@@ -170,15 +173,15 @@ def test_v01_bond_conditions_must_match_same_team_row(tmp_path):
 
 def test_v01_additional_trainer_role_does_not_cancel_bond_player(tmp_path):
     paths = exports(tmp_path)
-    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid\nP1;Senioren;Bond;Trainer;Ja\nP1;Senioren;Bond;Teamspeler;Ja", encoding="utf-8")
+    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\nP1;Senioren;Bond;Trainer;Ja;Zaterdag\nP1;Senioren;Bond;Teamspeler;Ja;Zaterdag", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert result.memberships[0].plays_football
     assert len(result.team_memberships) == 2
 
 
-def test_v01_missing_team_type_is_signalled_not_assumed(tmp_path):
+def test_v01_empty_team_type_is_signalled_not_assumed(tmp_path):
     paths = exports(tmp_path)
-    paths["teams_path"].write_text("Rel. code;Team;Teamrol;Spelend lid\nP1;Senioren;Teamspeler;Ja", encoding="utf-8")
+    paths["teams_path"].write_text("Rel. code;Team;Teamrol;Spelend lid;Speeldag;Teamsoort\nP1;Senioren;Teamspeler;Ja;Zaterdag;", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert not result.memberships[0].plays_football
     assert any(s.code == "MISSING_TEAM_TYPE" for s in result.signals)
@@ -193,7 +196,7 @@ def test_v03_committee_start_date_is_preserved(tmp_path):
 
 def test_v02_membership_end_date_is_first_nonmember_day(tmp_path):
     paths = exports(tmp_path)
-    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026", encoding="utf-8")
+    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026;;;;;;;", encoding="utf-8")
     before = SportlinkRealDataAdapter().load_exports(**paths, as_of=date(2026, 11, 30))
     on_day = SportlinkRealDataAdapter().load_exports(**paths, as_of=date(2026, 12, 1))
     assert before.memberships[0].end_date == date(2026, 12, 1)
@@ -203,7 +206,7 @@ def test_v02_membership_end_date_is_first_nonmember_day(tmp_path):
 
 def test_v02_missing_termination_date_is_not_guessed(tmp_path):
     paths = exports(tmp_path)
-    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum\nP1;Jan Smit;01-01-2000;Afgemeld;Verenigingslid;oud lid;", encoding="utf-8")
+    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam\nP1;Jan Smit;01-01-2000;Afgemeld;Verenigingslid;oud lid;;;;;;;;", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert any(s.code == "MISSING_TERMINATION_DATE" for s in result.signals)
 
@@ -216,7 +219,7 @@ def test_v02_per_source_dates_are_retained(tmp_path):
 
 def test_v02_actual_team_type_vereniging_is_known_but_not_bond(tmp_path):
     paths = exports(tmp_path)
-    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid\nP1;Lokale selectie;Vereniging;Teamspeler;Ja", encoding="utf-8")
+    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\nP1;Lokale selectie;Vereniging;Teamspeler;Ja;Zaterdag", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert not result.memberships[0].plays_football
     assert not any(s.code == "UNKNOWN_TEAM_TYPE" for s in result.signals)
@@ -224,7 +227,7 @@ def test_v02_actual_team_type_vereniging_is_known_but_not_bond(tmp_path):
 
 def test_v02_teams_import_does_not_require_banking_columns(tmp_path):
     paths = exports(tmp_path)
-    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid\nP1;Senioren 1;Bond;Teamspeler;Ja", encoding="utf-8")
+    paths["teams_path"].write_text("Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\nP1;Senioren 1;Bond;Teamspeler;Ja;Zaterdag", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert result.memberships[0].plays_football
     assert not any(signal.dataset == "teams" for signal in result.signals)
@@ -232,7 +235,7 @@ def test_v02_teams_import_does_not_require_banking_columns(tmp_path):
 
 def test_v02_derived_membership_respects_first_nonmember_day(tmp_path):
     paths = exports(tmp_path)
-    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026", encoding="utf-8")
+    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam\nP1;Jan Smit;01-01-2000;Definitief;Verenigingslid;spelend lid;01-12-2026;;;;;;;", encoding="utf-8")
     adapter = SportlinkRealDataAdapter()
     assert dict(adapter.load_exports(**paths, as_of=date(2026, 11, 30)).membership_as_of) == {"P1": True}
     assert dict(adapter.load_exports(**paths, as_of=date(2026, 12, 1)).membership_as_of) == {"P1": False}
@@ -240,7 +243,7 @@ def test_v02_derived_membership_respects_first_nonmember_day(tmp_path):
 
 def test_v02_ambiguous_membership_is_not_assumed_active(tmp_path):
     paths = exports(tmp_path)
-    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum\nP1;Jan Smit;01-01-2000;Afgemeld;Verenigingslid;oud lid;", encoding="utf-8")
+    paths["members_path"].write_text("Rel. code;Naam;Geb.dat.;Lidstatus;Lidsoort;Status lidmaatschap;Afmelddatum;Postcode;Huisnummer;Toevoeging;Achternaam;Voorletter(s);Tussenvoegsel(s);Roepnaam\nP1;Jan Smit;01-01-2000;Afgemeld;Verenigingslid;oud lid;;;;;;;;", encoding="utf-8")
     result = SportlinkRealDataAdapter().load_exports(**paths, as_of=date(2026, 10, 2))
     assert dict(result.membership_as_of) == {"P1": None}
 
@@ -255,8 +258,8 @@ def test_v02_warns_on_source_dates_not_refreshed_since_previous_planning(tmp_pat
 def test_v05_minimal_teams_export_without_function(tmp_path):
     paths = exports(tmp_path)
     paths["teams_path"] = write_csv(tmp_path, "teams.csv",
-        ["Rel. code", "Naam", "Team", "Teamsoort", "Teamrol", "Spelend lid"],
-        [["P1", "Jan Smit", "Senioren 8", "Bond", "Teamspeler", "Ja"]])
+        ["Rel. code", "Naam", "Team", "Teamsoort", "Teamrol", "Spelend lid", "Speeldag"],
+        [["P1", "Jan Smit", "Senioren 8", "Bond", "Teamspeler", "Ja", "Zaterdag"]])
     result = SportlinkRealDataAdapter().load_exports(**paths)
     team = result.team_memberships[0]
     assert (team.person_id, team.team_id, team.team_type, team.team_role, team.playing_member) == (
@@ -266,11 +269,11 @@ def test_v05_minimal_teams_export_without_function(tmp_path):
     assert not any(signal.dataset == "teams" for signal in result.signals)
 
 
-@pytest.mark.parametrize("column", ["Teamrol", "Spelend lid"])
+@pytest.mark.parametrize("column", ["Teamrol", "Spelend lid", "Teamsoort", "Speeldag"])
 def test_v05_missing_required_team_column_is_rejected(tmp_path, column):
     paths = exports(tmp_path)
     row = {"Rel. code": "P1", "Team": "Senioren 8", "Teamsoort": "Bond",
-           "Teamrol": "Teamspeler", "Spelend lid": "Ja"}
+           "Teamrol": "Teamspeler", "Spelend lid": "Ja", "Speeldag": "Zaterdag"}
     del row[column]
     paths["teams_path"] = write_csv(tmp_path, "teams.csv", list(row), [list(row.values())])
     with pytest.raises(ValueError, match=f"missing columns: {column}"):
@@ -281,8 +284,8 @@ def test_v05_missing_required_team_column_is_rejected(tmp_path, column):
 def test_v05_invalid_team_type_without_function_is_signalled(tmp_path, value, code):
     paths = exports(tmp_path)
     paths["teams_path"] = write_csv(tmp_path, "teams.csv",
-        ["Rel. code", "Team", "Teamsoort", "Teamrol", "Spelend lid"],
-        [["P1", "Senioren 8", value, "Teamspeler", "Ja"]])
+        ["Rel. code", "Team", "Teamsoort", "Teamrol", "Spelend lid", "Speeldag"],
+        [["P1", "Senioren 8", value, "Teamspeler", "Ja", "Zaterdag"]])
     result = SportlinkRealDataAdapter().load_exports(**paths)
     assert not result.memberships[0].plays_football
     assert any(signal.dataset == "teams" and signal.code == code for signal in result.signals)

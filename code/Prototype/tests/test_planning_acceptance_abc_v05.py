@@ -125,8 +125,7 @@ def test_b_ui_rejects_excess_selection_without_writes(operational_page, monkeypa
     from dvk.candidate_context import CandidateContextApplicationService
     app,db,_=operational_page
     ctx=replace(many(),period=app.session_state['candidate-context'].period)
-    monkeypatch.setattr(CandidateContextApplicationService,'load',lambda *a,**k:ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     from test_candidate_context_ui_v05 import candidate_checks
     assert len(candidate_checks(app)) == 6
     for index in range(6):

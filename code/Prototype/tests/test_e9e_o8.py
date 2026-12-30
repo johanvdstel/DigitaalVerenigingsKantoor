@@ -121,10 +121,8 @@ def test_first_activation_requires_valid_file_and_can_recover(sources, tmp_path,
         assert current(db) == (None, None)
         assert not any(button.key == "activate-planning" for button in app.button)
     with pytest.raises(ValueError, match="Databronnen"):
-        NewPlanningApplicationService(db, IDENTITY).start(
-            period=WEEK, catalog=load_shift_catalog(), source_period="2026-2027",
-            client_id="synthetic", progress=lambda message: None,
-        )
+        with db.unit_of_work() as uow:
+            NewPlanningApplicationService(db, IDENTITY).snapshot(uow, WEEK, None)
     assert current(db) == (None, None) and calls == []
     if fault == "unreadable":
         path.rmdir()
@@ -162,8 +160,7 @@ def test_legacy_plan_requires_explicit_activation_but_can_resume(sources, tmp_pa
     app.button(key="nav-control").click().run()
     assert any("Databronnen" in error.value for error in app.error)
     app.button(key="nav-sources").click().run()
-    app.button(key="load-candidate-sources").click().run()
-    assert any("Databronnen" in error.value for error in app.error)
+    assert not any(b.key == "load-candidate-sources" for b in app.button)
     app.button(key="reload-classifications").click().run()
     app.button(key="cancel-reload-classifications").click().run()
     assert current(db) == (session, None) and snapshot(db) == before and not calls

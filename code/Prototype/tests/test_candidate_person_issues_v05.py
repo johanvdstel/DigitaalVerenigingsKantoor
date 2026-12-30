@@ -95,8 +95,8 @@ def test_identical_duplicate_rows_do_not_duplicate_candidate_or_hours():
     members = rows(data, 'leden')
     write_rows(data, 'leden', members + [dict(members[1])])
     result = propose(context(data))
-    assert ids(result) == ['M1', 'M2']
-    assert [p.proposal.E for p in result.planned] == [10, 10]
+    assert ids(result) == ['M1']
+    assert [p.proposal.E for p in result.planned] == [10]
 
 
 @pytest.mark.parametrize('invalid', ['hours', 'duplicate_hours', 'birth_date', 'termination'])

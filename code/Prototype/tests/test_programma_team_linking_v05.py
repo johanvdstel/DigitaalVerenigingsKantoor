@@ -294,8 +294,8 @@ def test_local_validation_command_is_read_only_and_prints_no_personal_values(
     from types import SimpleNamespace
     command = validation_command()
     path = write_csv(tmp_path, "synthetic-teams.csv",
-        ["Rel. code", "Team", "Speeldag", "Teamrol", "Spelend lid", "Naam"],
-        [["PRIVATE-SYNTHETIC-ID", name, matchday, "Teamspeler", "Ja", "Fictieve Persoon"]])
+        ["Rel. code", "Team", "Speeldag", "Teamrol", "Spelend lid", "Naam", "Teamsoort"],
+        [["PRIVATE-SYNTHETIC-ID", name, matchday, "Teamspeler", "Ja", "Fictieve Persoon", "Bond"]])
     original = path.read_bytes()
     monkeypatch.setenv("SPORTLINK_CLIENT_ID", "SYNTHETIC-SECRET")
     monkeypatch.setattr(command, "SportlinkProgrammaClient", lambda adapter: SimpleNamespace(
@@ -311,8 +311,8 @@ def test_local_validation_command_is_read_only_and_prints_no_personal_values(
 def test_transport_error_does_not_print_credentials(tmp_path, monkeypatch, capsys):
     command = validation_command()
     from dvk.programma_client import ProgrammaFetchError
-    path = write_csv(tmp_path, "synthetic-teams.csv", ["Rel. code", "Team", "Teamrol", "Spelend lid"],
-                     [["SYNTHETIC-P1", "O17-1", "Teamspeler", "Ja"]])
+    path = write_csv(tmp_path, "synthetic-teams.csv", ["Rel. code", "Team", "Teamrol", "Spelend lid", "Teamsoort", "Speeldag"],
+                     [["SYNTHETIC-P1", "O17-1", "Teamspeler", "Ja", "Bond", "Zaterdag"]])
     monkeypatch.setenv("SPORTLINK_CLIENT_ID", "SYNTHETIC-SECRET")
     def fail(**kwargs):
         raise ProgrammaFetchError("request?client_id=SYNTHETIC-SECRET")

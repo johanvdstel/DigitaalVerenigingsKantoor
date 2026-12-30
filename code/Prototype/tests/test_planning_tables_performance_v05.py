@@ -53,8 +53,7 @@ def test_many_candidates_remain_reachable_in_service_order(operational_page, mon
     app, db, _ = operational_page
     members = [dict(pid=f"SYNTH-{i}", born="01-01-1990", team="O17-1", number=str(i+1)) for i in range(250)]
     ctx = replace(context(exports(members=members)), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     assert len(candidate_buttons(app)) == 24
     while len(candidate_buttons(app)) < 250:
         next(button for button in app.button if button.label.startswith("Meer kandidaten")).click().run()
@@ -74,8 +73,7 @@ def test_changed_candidate_rows_discard_old_positional_edits(operational_page, m
     from test_planning_acceptance_abc_v05 import many
     app, db, _ = operational_page
     ctx = replace(many(), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     old_key = candidate_checks(app)[0].key
     candidate_checks(app)[0].check().run()
     original = CandidateContextApplicationService.propose
@@ -97,8 +95,7 @@ def test_shared_candidate_detail_never_records_an_exception(operational_page, mo
     from test_planning_acceptance_abc_v05 import many
     app, db, _ = operational_page
     ctx = replace(many(), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     candidate_buttons(app)[5].click().run()
     observed = []
     original = ProposalDecisionApplicationService.reject
@@ -122,8 +119,7 @@ def test_multiple_selected_details_and_deselect_preserve_storage(operational_pag
     from test_volunteer_planning_integration_v05 import snapshot
     app, db, _ = operational_page
     ctx = replace(many(), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *a, **k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     names = [button.label for button in candidate_buttons(app)]
     before = snapshot(db)
     candidate_checks(app)[0].check().run()

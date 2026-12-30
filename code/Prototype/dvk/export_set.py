@@ -1,15 +1,20 @@
 """Validate and replace the five local exports, with restartable rollback."""
 from collections import Counter
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Mapping
 from hashlib import sha256
 from io import StringIO
 from itertools import permutations
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 from uuid import uuid4
 
 from .duty_control_presenter import EXPORTS, validate_export_bytes
+from .export_metadata import METADATA_FILENAME, metadata_bytes
 from .real_data_import import SportlinkRealDataAdapter
 from .sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION, ExportFileError, export_access
 
@@ -50,14 +55,34 @@ def possible_assignments(uploads):
     return choices, tuple(options)
 
 
-def export_signal_counts(exports):
-    """Validate the uploaded bytes in memory, using the existing source diagnostics."""
+@dataclass(frozen=True)
+class ExportSetValidation:
+    record_counts: Mapping[str, int]
+    signal_counts: Mapping[str, int]
+    sha256: Mapping[str, str]
+    profile: str
+
+
+def validate_export_set(exports, profile="manual"):
+    """Validate one assigned set without publishing or loading a planning session."""
+    if set(exports) != set(EXPORT_FILENAMES):
+        raise ExportFileError("Selecteer de volledige set van vijf exportbestanden.")
+    _reject_duplicate_content((name, exports[key]) for key, name in EXPORT_FILENAMES.items())
+    counts, hashes = {}, {}
     streams = {}
     for dataset, (label, argument) in EXPORTS.items():
-        text, _ = validate_export_bytes(exports[dataset], dataset, label)
+        text, rows = validate_export_bytes(exports[dataset], dataset, label, profile=profile)
+        counts[dataset] = len(rows)
+        hashes[dataset] = sha256(exports[dataset]).hexdigest()
         streams[argument] = StringIO(text)
     result = SportlinkRealDataAdapter().load_exports(**streams, isolate_person_errors=True)
-    return Counter(signal.dataset for signal in result.signals if signal.severity in {"ERROR", "WARNING"})
+    signals = Counter(signal.dataset for signal in result.signals if signal.severity in {"ERROR", "WARNING"})
+    return ExportSetValidation(MappingProxyType(counts), MappingProxyType(signals),
+                               MappingProxyType(hashes), profile)
+
+
+def export_signal_counts(exports, profile="manual"):
+    return Counter(validate_export_set(exports, profile).signal_counts)
 
 
 def _digest(path):
@@ -70,7 +95,7 @@ def _digest(path):
 
 
 def destination_state(folder):
-    return {name: _digest(folder / name) for name in EXPORT_FILENAMES.values()}
+    return {name: _digest(folder / name) for name in (*EXPORT_FILENAMES.values(), METADATA_FILENAME)}
 
 
 def _durable_write(path, data):
@@ -116,14 +141,19 @@ def _restore(folder, stage):
         old, new = journal["old"], journal["new"]
         if not isinstance(old, dict) or not isinstance(new, dict):
             raise ValueError
-        if set(old) != set(EXPORT_FILENAMES.values()) or new.keys() != old.keys():
+        csv_names = set(EXPORT_FILENAMES.values())
+        if set(old) not in (csv_names, csv_names | {METADATA_FILENAME}) or new.keys() != old.keys():
             raise ValueError
-        if not all(isinstance(digest, str) or digest is None for digest in (*old.values(), *new.values())):
+        digests = [d for d in old.values() if d is not None] + list(new.values())
+        if not all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in digests):
             raise ValueError
     except (KeyError, TypeError, ValueError) as exc:
         raise ExportFileError("Het herstelregister is ongeldig. Bronimport blijft geblokkeerd.") from exc
-    current = destination_state(folder)
-    if (stage / "committed").exists():
+    current = {name: _digest(folder / name) for name in old}
+    marker = stage / "committed"
+    if os.path.lexists(marker):
+        if marker.is_symlink() or not marker.is_file() or marker.stat().st_size != 0:
+            raise ExportFileError("Ongeldige publicatiemarkering. Bronimport blijft geblokkeerd.")
         if current != new:
             raise ExportFileError("Een gepubliceerd exportbestand is extern gewijzigd. Controleer de exportmap.")
     else:
@@ -159,12 +189,12 @@ def recover_export_set(folder):
         _restore(folder, stage)
 
 
-def publish_export_set(folder: Path, exports, *, confirmed, expected_state):
+def publish_export_set(folder: Path, exports, *, confirmed, expected_state, profile="manual",
+                       attempt_id=None, exported_at=None, season_id=None, season_start=None, season_end=None):
+    exports = dict(exports)
     if not confirmed or set(exports) != set(EXPORT_FILENAMES):
         raise ExportFileError("Bevestig de volledige set van vijf exportbestanden.")
-    _reject_duplicate_content((name, exports[dataset]) for dataset, name in EXPORT_FILENAMES.items())
-    for dataset, name in EXPORT_FILENAMES.items():
-        validate_export_bytes(exports[dataset], dataset, name)
+    validation = validate_export_set(exports, profile)
     with export_access(folder, writing=True):
         stage = folder / EXPORT_TRANSACTION
         if os.path.lexists(stage):
@@ -172,11 +202,14 @@ def publish_export_set(folder: Path, exports, *, confirmed, expected_state):
         old = destination_state(folder)
         if old != expected_state:
             raise ExportFileError("De doelbestanden zijn gewijzigd. Controleer opnieuw vóór bevestiging.")
+        payload = {name: exports[key] for key, name in EXPORT_FILENAMES.items()}
+        payload[METADATA_FILENAME] = metadata_bytes(
+            validation, attempt_id=attempt_id, exported_at=exported_at, season_id=season_id,
+            season_start=season_start, season_end=season_end)
         stage.mkdir(mode=0o700)
         try:
             new = {}
-            for index, (dataset, name) in enumerate(EXPORT_FILENAMES.items()):
-                data = exports[dataset]
+            for index, (name, data) in enumerate(payload.items()):
                 new[name] = sha256(data).hexdigest()
                 _durable_write(stage / f"new-{index}", data)
                 if old[name] is not None:

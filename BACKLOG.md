@@ -1,6 +1,6 @@
 # DVK — Functionele backlog
 
-**Actuele status 27 december 2026 — A4:** W2 gemerged (PR #80). A3 geaccepteerd op 24 december; A4.0, A4.1 en A4.2 afgesloten. Zie [integraal A4-ontwerp](docs/DVK-A4-ontwerp.md). A4.3 geaccepteerd; A4.4.1a en A4.4.1b geaccepteerd. Historische veiligstelling en documentaire afronding in PR #82; merge-toestemming nog open. A4.4.2–5 en A4.5 volgen daarna. Daarna praktische Windows-verificatie en W3. Geen Sportlink-writeback. Oudere statusnotities zijn historische momentopnamen.
+**Actuele status 30 december 2026 — A4:** A4.0–A4.4 afgesloten; A4.5 en A4.5-add integraal functioneel geaccepteerd op `41a0da7230caeb4d130ee5a4b8492dbff40ba418`; 2.053 regressietests en beide CI-workflows geslaagd. Afsluitende documentatie in [draft-PR #83](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/83); merge en formele A4-afsluiting volgen na afzonderlijk akkoord. Zie [acceptatieverslag](docs/DVK-A4-acceptatieverslag.md) en [ontwerp](docs/DVK-A4-ontwerp.md). Daarna praktische Windows-verificatie en W3. Geen Sportlink-writeback; release v0.5.0 ongewijzigd. Oudere statusnotities zijn historische momentopnamen.
 
 ### Afzonderlijke verbeterpunten buiten A4
 

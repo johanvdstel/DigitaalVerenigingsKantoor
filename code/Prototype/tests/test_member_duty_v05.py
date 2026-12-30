@@ -197,18 +197,23 @@ def test_actual_member_headers_provenance_duplicates_and_no_hours_export(tmp_pat
     if conflict:
         rows.append({**row, conflict: "Afwijkend"})
     adapter = SportlinkRealDataAdapter()
-    members = write_export(tmp_path, "members.csv", rows, list(row))
+    members = write_export(tmp_path, "members.csv", rows, list(row) +
+                           ["Afmelddatum", "Achternaam", "Voorletter(s)", "Tussenvoegsel(s)", "Roepnaam"])
     others = {k: write_export(tmp_path, k + ".csv", [], sorted(adapter.REQUIRED_COLUMNS[k]))
               for k in ("functies", "commissies", "teams")}
     data = adapter.load_exports(members_path=members, functions_path=others["functies"],
                                 committees_path=others["commissies"], teams_path=others["teams"], duty_path=None)
+    if conflict:
+        assert not data.persons and not data.memberships
+        reason = "CONFLICTING_MEMBER_ADDRESS" if conflict == "Huisnummer" else "CONFLICTING_PARENT_DATA"
+        assert {"DUPLICATE_PERSON_SOURCE_RECORD", reason} <= {s.code for s in data.signals}
+        return
     p, = data.persons
     assert p.parent_names == ("Ouder A", "Ouder B")
     assert p.contact_via_parent is True
     assert p.street_name == "Teststraat" and p.city == "Testplaats"
     assert len(data.persons) == 1 and not data.duty_records
-    assert p.address_conflicting is (conflict == "Huisnummer")
-    assert p.parent_data_conflicting is (conflict == "Naam ouder/verzorger 2")
+    assert not p.address_conflicting and not p.parent_data_conflicting
     assert any(p.source_field == "Toevoeging" and p.source_value == " A " for p in data.provenance)
     assert {p.source_field for p in data.provenance} >= set(row) - {"Rel. code", "Naam", "Lidstatus", "Lidsoort", "Status lidmaatschap"}
 
@@ -273,6 +278,7 @@ def test_import_to_round2_with_actual_headers_and_teams(tmp_path):
     member_fields = ["Rel. code", "Naam", "Geb.dat.", "Lidstatus", "Lidsoort", "Status lidmaatschap",
                      "Straatnaam", "Huisnummer", "Toevoeging", "Postcode", "Plaats",
                      "Contact via ouder/verzorger", "Naam ouder/verzorger 1", "Naam ouder/verzorger 2"]
+    member_fields += ["Afmelddatum", "Achternaam", "Voorletter(s)", "Tussenvoegsel(s)", "Roepnaam"]
     base = {f: "" for f in member_fields}
     base.update({"Lidstatus": "Definitief", "Lidsoort": "Bondslid", "Postcode": "8000 aa",
                  "Huisnummer": "17", "Contact via ouder/verzorger": "Ja"})
@@ -283,7 +289,7 @@ def test_import_to_round2_with_actual_headers_and_teams(tmp_path):
                              sorted(adapter.REQUIRED_COLUMNS["functies"]))
     committees = write_export(tmp_path, "committees.csv", [], sorted(adapter.REQUIRED_COLUMNS["commissies"]))
     team_rows = [{"Rel. code": pid, "Team": "JO17", "Teamrol": "Teamspeler",
-                  "Spelend lid": "Ja", "Teamsoort": "Bond"} for pid in ("A", "B")]
+                  "Spelend lid": "Ja", "Teamsoort": "Bond", "Speeldag": "Zaterdag"} for pid in ("A", "B")]
     teams = write_export(tmp_path, "teams.csv", team_rows, list(team_rows[0]))
     data = adapter.load_exports(members_path=members, functions_path=functions, committees_path=committees,
                                 teams_path=teams, duty_path=None)
@@ -375,15 +381,19 @@ def test_duplicate_import_normalizes_only_unambiguous_address_notation(tmp_path)
     row = {'Rel. code': 'M1', 'Naam': 'Synthetisch lid', 'Geb.dat.': '01-01-2012',
            'Lidstatus': 'Definitief', 'Lidsoort': 'Bondslid', 'Status lidmaatschap': '',
            'Postcode': '8000 aa', 'Huisnummer': '17', 'Toevoeging': 'a'}
-    def imported(addition):
-        members = write_export(tmp_path, 'members.csv', [row, {**row, 'Postcode': ' 8000AA ',
-                               'Huisnummer': ' 17 ', 'Toevoeging': addition}], list(row))
+    def imported(addition=None):
+        members = write_export(tmp_path, 'members.csv', [row] if addition is None else [row, {**row, 'Postcode': ' 8000AA ',
+                               'Huisnummer': ' 17 ', 'Toevoeging': addition}],
+                               list(row) + ["Afmelddatum", "Achternaam", "Voorletter(s)", "Tussenvoegsel(s)", "Roepnaam"])
         paths = {key: write_export(tmp_path, key+'.csv', [], sorted(adapter.REQUIRED_COLUMNS[key]))
                  for key in ('functies', 'commissies', 'teams')}
         return adapter.load_exports(members_path=members, functions_path=paths['functies'],
                                     committees_path=paths['commissies'], teams_path=paths['teams'], duty_path=None)
-    data = imported(' A ')
+    data = imported()
     assert canonical_address(data.persons[0]) == ('8000AA', '17', 'A')
     assert not data.persons[0].address_conflicting
     assert any(p.source_value == 'a' for p in data.provenance)
-    assert imported('B').persons[0].address_conflicting
+    for addition in (' A ', 'B'):
+        result = imported(addition)
+        assert not result.persons
+        assert any(s.code == 'CONFLICTING_MEMBER_ADDRESS' for s in result.signals) == (addition == 'B')

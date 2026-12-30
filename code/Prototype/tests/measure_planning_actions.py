@@ -26,6 +26,7 @@ from dvk.persistence import SQLiteDatabase
 from dvk.vrijwilligers_client import SportlinkVrijwilligersClient, VrijwilligersFetchResult
 from dvk.shift_catalog import load_shift_catalog
 from test_candidate_context_v05 import exports
+from synthetic_renewal import staged_start
 from test_volunteer_planning_integration_v05 import sync, PERIOD
 
 
@@ -49,6 +50,10 @@ def main(count, mixed=False, legacy_selection=False, actions="all"):
         return initialize(self)
     catalog = load_shift_catalog(ROOT / "dvk" / "configuration")
     with tempfile.TemporaryDirectory(prefix='dvk-synthetic-profile-') as directory:
+        from dvk.function_classification import LEGACY_CLASSIFICATION_CSV
+        folder = Path(directory) / "Development/DVK-Data/Sportlink-Exports"
+        folder.mkdir(parents=True)
+        (folder / "function_classification.csv").write_text(LEGACY_CLASSIFICATION_CSV, encoding="utf-8")
         target=Path(directory)/'streamlit_app.py'
         source=ROOT/'streamlit_app.py'
         original = source.read_text()
@@ -73,7 +78,8 @@ finally:
         profile_json.dump({'script_ms':(profile_time.perf_counter()-_started)*1000},_out)
 """.replace('PROFILE_DIRECTORY', repr(directory))
         target.write_text(header + 'try:\n' + textwrap.indent(body, '    ') + footer)
-        with (patch.dict(os.environ, {"HOME": directory, "USERPROFILE": directory}),
+        with (patch.dict(os.environ, {"HOME": directory, "USERPROFILE": directory, "SPORTLINK_CLIENT_ID": "synthetic"}),
+              patch("dvk.rpa_application.start_planning", staged_start),
               patch("dvk.shift_catalog.load_shift_catalog", lambda: catalog),
               patch.object(element_tree, 'get_widget_state', preserving_editors(element_tree.get_widget_state)),
               patch('dvk.local_csv_sources.read_export_text', read),
@@ -87,10 +93,6 @@ finally:
             db=SQLiteDatabase(Path(directory)/'dvk_v05.sqlite')
             assert sync(db, catalog, {})[0] is None
             app.run()
-            if any(button.key == "nav-sources" for button in app.button):
-                app.button(key="nav-sources").click().run()
-                app.button(key="load-candidate-sources").click().run()
-                app.button(key="nav-planning").click().run()
             service_ids=ui_table(app, "services_editor-").value.service_id.tolist()
             def timed(kind, action):
                 before=dict(counters); existing=set(Path(directory).glob('profile-*.stats')); start=time.perf_counter()

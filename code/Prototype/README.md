@@ -258,10 +258,16 @@ Plaats de handmatig geëxporteerde bestanden in de gekozen map.
 | Overzicht per periode | `Overzicht per periode.csv` |
 | Overzicht vorig seizoen (optioneel) | `Overzicht per periode vorig seizoen.csv` |
 
-DVK haalt deze CSV's niet automatisch op en vernieuwt of herschrijft ze niet.
-Vernieuw de exports handmatig in Sportlink; plaats ze daarna onder deze namen in
-de map. Alleen de vindplaats en bestandsnaam zijn gestandaardiseerd. Kolommen,
-scheidingstekens, UTF-8-verwerking en inhoudelijke controles blijven ongewijzigd.
+Gebruik bij handmatige import de kolommen uit **Algemeen verplicht** in de
+[broncontracten](../../DVK-BRONCONTRACTEN-v0.5.md). Controleer vooral de adres-
+en naamvelden en Afmelddatum bij Leden en de velden Teamsoort en Speeldag bij Teams.
+De volgorde is vrij. Laat dubbele Leden-relatiecodes corrigeren door de ledenadministratie.
+
+Vervang via Databronnen de vijf actuele bestanden samen en bevestig de vervanging.
+De oorspronkelijke CSV-inhoud blijft behouden. Het optionele vorige seizoen blijft apart.
+Kies daarna **Brongegevens vernieuwen** om de gegevens in te lezen. Het moment van
+handmatig opslaan zegt niets over het werkelijke exportmoment.
+
 De enige definitie voor standaardmap en bestandsnamen staat in
 `dvk/sportlink_exports.py`; onderstaande ingangen gebruiken die definitie.
 
@@ -446,3 +452,86 @@ No-showbediening op de bewaarde broncontext blijft beschikbaar.
 ### Iteratie 8 — schermindeling en bronactualiteit (3 november 2026)
 
 CKC heeft Iteratie 8 lokaal functioneel geaccepteerd op codecommit `69255327dcf5fc35a578bc12ace985afa0ffe900` in [draft-PR #65](https://github.com/johanvdstel/DigitaalVerenigingsKantoor/pull/65), nog niet gemerged. De vijf standaard ingeklapte secties zijn: 1 Instellingen, 2 Databronnen, 3 Wedstrijden, 4 Diensten en 5 Kandidaten. De gewone Planner toont geen demonstratie-/bronkeuzeradio; synthetische tests blijven beschikbaar. Onder **Databronnen → Bronstatus en actualiteit** staan acht bronnen met één tijdkolom **Laatst ingelezen door DVK**. CSV-tijden zijn lokale DVK-inleesmomenten; API-tijden zijn het begin van de DVK-ophaalactie, niet de actualisatietijd van Sportlink. Ontbrekende tijden heten **Onbekend**. `Overzicht per periode vorig seizoen.csv` toont type **CSV**, maar blijft functioneel optioneel. De catalogusbediening staat onder Diensten zoals hierboven beschreven; annuleren en bevestigen zijn lokaal getest. 1506 regressietests, 11 synthetische scripts en CI #422 geslaagd. Iteratie 9 (kandidaatselectie) is nog niet geïmplementeerd; Iteratie 10 blijft de integrale v0.5-acceptatie. Zie [acceptatieverslag](DVK-v0.5-iteratie8-acceptatie.md).
+
+## A4.4.3b — Zelfstandige Sportlink-exportcomponent
+
+`dvk.rpa_export.run_export_attempt(ExportAttempt(attempt_id, work_directory), progress=..., cancel_requested=...)`
+voert één reeks uit via `dvk.rpa_sportlink`. De aanroeper levert een unieke technische ID zonder
+persoonsgegevens en een nieuwe, lege, afgeschermde map per poging. Gebruik daarvoor nooit de
+gepubliceerde exportmap. De component vereist lokaal geïnstalleerde Chrome en laadt de synchrone
+Playwright-API pas bij browserstart. De beoogde proefversie is 1.66.1. Voor de praktijkproef kan
+na toestemming een aparte ontwikkel-venv worden ingericht met de DVK-afhankelijkheden uit
+`pyproject.toml` en `playwright==1.66.1`. Gebruik geen historische omgeving en installeer geen
+aparte Chromium-distributie. De reguliere installatie volgt in A4.4.4.
+
+De voortgangscallback ontvangt dictionaries met technische stap, poging-ID, dataset, volgnummer,
+totaal en waar van toepassing geaggregeerde tellingen. De afbreekcallback retourneert een bool.
+De component controleert dit verzoek tussen acties en tijdens wachtlussen. Een lopende synchrone
+browseraanroep kan de reactie vertragen. Bewaking van een vastgelopen proces volgt in A4.4.4.
+
+`RpaAttemptResult.to_dict()` levert een JSON-geschikte overdracht. Alleen `success` geeft vijf
+relatieve paden onder `exports/`, het RPA-validatieresultaat, het bevestigde seizoen met beide
+grenzen en het Amsterdamse voltooiingsmoment van de laatste download. Dit is een technisch
+meetmoment. Sportlink garandeert daarmee geen generatietijd. Bij `failed` of `cancelled` blijft
+de set onbeschikbaar. Bekijk `failed_step`, `error_code` en `cleanup_errors`. De component probeert
+afmelding, context-, browser- en driverafsluiting en verwijdering van `browser-downloads/`
+afzonderlijk. De aanroeper beheert de levensduur van de werkmap, inclusief eventuele restbestanden.
+Bij latere integratie controleert DVK de hashes opnieuw vóór bevestigde publicatie. De component
+publiceert zelf niets, schrijft geen publicatiemetadata en vernieuwt geen planning.
+
+### Mac-proef A4.4.3c — uitsluitend na afzonderlijke toestemming
+
+1. Controleer de geautoriseerde commit en stop bij een afwijking. Leg buiten de repository
+   de toestand van de operationele exportmap met `destination_state()` onder `export_access()`
+   en de toestand van de actieve planning vast voor vergelijking achteraf. Houd DVK tijdens de
+   proef in rust. Gebruik alleen technische vergelijkingsresultaten in de rapportage.
+2. Bereid per export bewust afwijkende persoonlijke kolomkeuzes voor. Schakel waar mogelijk
+   gewenste velden uit en ongewenste velden in. Noteer alleen de aantallen afwijkingen per bron.
+   Sluit de voorbereidingssessie. De component slaat persoonlijke voorkeuren niet op en herstelt
+   ze niet. Wijzig tijdens de poging geen filters of kolommen.
+3. Start vanuit `code/Prototype` in de geautoriseerde ontwikkel-venv onderstaande afzonderlijke
+   proefaanroep. Geef de werkmap een lokale, afgeschermde bovenliggende map via `DVK_RPA_WORK`
+   buiten de repository en de exportmap. Meld één keer interactief aan en laat het dashboard open.
+
+```sh
+python -B - <<'PY'
+import os
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+from dvk.export_contracts import rpa_columns
+from dvk.export_set import validate_export_set
+from dvk.rpa_export import ExportAttempt, run_export_attempt
+
+with TemporaryDirectory(dir=os.environ["DVK_RPA_WORK"]) as tmp:
+    root = Path(tmp)
+    result = run_export_attempt(ExportAttempt(uuid4().hex, root),
+                                progress=print, cancel_requested=lambda: False)
+    print(result.outcome, result.failed_step, result.error_code, result.cleanup_errors)
+    if result.outcome != "success":
+        raise SystemExit(1)
+    data = {k: (root / path).read_bytes() for k, path in result.files}
+    assert validate_export_set(data, profile="rpa") == result.validation
+    for key, raw in data.items():
+        assert sha256(raw).hexdigest() == result.validation.sha256[key]
+        print(key, len(rpa_columns(key)), result.validation.record_counts[key], "hash OK")
+    print(result.exported_at, result.season)
+assert not root.exists()
+PY
+```
+
+4. Vergelijk per bron `columns_verified` met de voorbereide afwijkingen. `added` en `removed`
+   tellen gecorrigeerde keuzes, `fixed_extra` telt aangevinkte niet-bedienbare extra opties.
+   Controleer bij de proef of die werkelijk vast zijn. De eindcontrole vereist alle gewenste
+   kolommen en geen selecteerbare extra's. Vergelijk `file_ready` met de schermtelling en de
+   opnieuw gevalideerde CSV. Een bevestigde nul met geldige headers is toegestaan. Gebruik
+   geen vaste A3-aantallen of doorlooptijden. Zonder aangetoonde afwijkende beginsituatie is
+   onafhankelijkheid nog niet bewezen.
+5. Controleer de zichtbare afmelding en sluiting, het verdwijnen van de tijdelijke map en het
+   ongewijzigd blijven van de eerder vastgelegde bron- en planningstoestand. Bewaar geen CSV,
+   schermafbeeldingen, traces, sessies, vrije browserfouten of persoonsgegevens in het verslag.
+
+De kolomdialoog, labels, correctie van een afwijkend seizoen, nultelling en tijdelijke
+Chrome-bestandsnaam zijn aannames tot deze proef. Bij afwijkingen gecontroleerd stoppen en
+terugrapporteren. De proefaanroep ruimt ook de succesvolle tijdelijke set op.

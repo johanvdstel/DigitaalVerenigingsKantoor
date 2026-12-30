@@ -19,6 +19,7 @@ from test_hours_control_v05 import TODAY
 def member(pid='M1', status='Definitief', end='', **kwargs):
     return {'Rel. code': pid, 'Naam': 'Synthetisch lid', 'Geb.dat.': '01-01-1990',
             'Lidstatus': status, 'Lidsoort': 'Bondslid', 'Status lidmaatschap': '',
+            "Achternaam": "", "Voorletter(s)": "", "Tussenvoegsel(s)": "", "Roepnaam": "",
             'Afmelddatum': end, 'Postcode': '8000AA', 'Huisnummer': '17', 'Toevoeging': '', **kwargs}
 
 
@@ -93,9 +94,9 @@ def test_counts_identical_duplicates_and_preserved_diagnosis(tmp_path):
            EXPORTS.items()},
         as_of=TODAY, source_period='2026-2027')
     assert dashboard.source.signals == source.signals
-    assert dashboard.selection_counts == {'Ingelezen unieke leden': 4, 'Meegenomen': 1,
-                                         'Uitgesloten': 1, 'Selectieproblemen': 2}
-    assert len(dashboard.rows) == 1
+    assert dashboard.selection_counts == {'Ingelezen unieke leden': 4, 'Meegenomen': 0,
+                                         'Uitgesloten': 1, 'Selectieproblemen': 3}
+    assert not dashboard.rows
     assert any(s.code == 'MISSING_PERSON_ID' for s in source.signals)
 
 

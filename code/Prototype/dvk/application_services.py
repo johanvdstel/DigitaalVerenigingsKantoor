@@ -91,20 +91,9 @@ class NoShowApplicationService:
             raise ValueError("Kies eerst de actieve planningsperiode.")
         if (session.source_revision or self.uow.temporary_planning.all()) and (not confirmed or source_revision != session.source_revision):
             raise ValueError("Bevestig vervanging van de actieve Sportlink-bron en tijdelijke indelingen.")
-        bindings = tuple(bindings)
-        persons = tuple(persons)
-        if (not bindings and task_codes is None) or any(not b.task_code.strip() for b in bindings):
-            raise ValueError("Sportlink-synchronisatie vereist concrete diensten en taakcodes")
-        bookings, signals = [], []
-        codes = sorted({b.task_code for b in bindings}) if task_codes is None else tuple(task_codes)
-        if not codes or len(set(codes)) != len(codes) or any(not c.strip() for c in codes):
-            raise ValueError("Sportlink-synchronisatie vereist unieke taakcodes")
-        for task_code in codes:
-            fetched = client.fetch_rows(client_id=client_id, task_code=task_code, days=days, weekoffset=weekoffset)
-            result = SportlinkVrijwilligersAdapter().import_rows(task_code=task_code, rows=fetched.rows,
-                services=bindings, imported_at=imported_at, persons=persons, period=period, catalog_overlap=catalog_overlap, planning_definitions=planning_definitions)
-            bookings.extend(result.bookings)
-            signals.extend(result.signals)
+        bookings, signals, codes = collect_bookings(
+            client, client_id, bindings, persons, imported_at, days, weekoffset,
+            task_codes, period, catalog_overlap, planning_definitions)
         if any(s.severity == "ERROR" for s in signals):
             return tuple(signals)
         self.uow.begin_planning_write()
@@ -113,26 +102,7 @@ class NoShowApplicationService:
         if self.uow.temporary_planning.all() and not confirmed:
             raise ValueError("Bevestig het vervallen van tijdelijke indelingen.")
         try:
-            revision = str(uuid4())
-            self.uow.sportlink_bookings.replace_all(bookings)
-            for entry in self.uow.temporary_planning.all():
-                self.uow.temporary_planning.remove(entry.assignment.assignment_id)
-            if refresh_state is None:
-                refresh_state = dict(start=session.period.start.isoformat(), end=session.period.end.isoformat(),
-                    fetched_at=imported_at.isoformat(), codes=list(codes),
-                    tasks=[dict(task_code=code) for code in codes])
-            if refresh_state is not None:
-                refresh_state = dict(refresh_state, session_id=session.session_id, source_revision=revision)
-                refresh_state["tasks"] = [dict(row, bookings=sum(b.task_code == row["task_code"] for b in bookings))
-                                          for row in refresh_state["tasks"]]
-                refresh_state["identity"] = booking_identity_report(bookings)
-                refresh_state["status"] = "Geslaagd, met aandachtspunten" if any(s.severity == "WARNING" for s in signals) else "Geslaagd"
-                self.uow.sportlink_bookings.save_refresh_state(refresh_state)
-                self.uow.sportlink_bookings.save_refresh_state(dict(
-                    start=refresh_state["start"], end=refresh_state["end"], at=refresh_state["fetched_at"],
-                    status=refresh_state["status"], message="", codes=refresh_state["codes"],
-                    tasks=refresh_state["tasks"], session_id=session.session_id), "attempt")
-            self.uow.planning_sessions.save(replace(session, source_revision=revision, catalog=session.catalog or planning_catalog))
+            store_bookings(self.uow, session, bookings, signals, codes, refresh_state, imported_at, planning_catalog)
             self.uow.commit()
         except BaseException:
             self.uow.rollback()
@@ -143,7 +113,7 @@ class NoShowApplicationService:
         self.authorizer.require(self.identity, Permission.MANAGE_NO_SHOWS)
         if event.recorded_by != self.identity.subject_id:
             raise ValueError("no-show recorded_by must match authenticated identity")
-        self.uow.begin_planning_write()
+        self.uow.begin_write()
         session = active_source(self.uow, period)
         if session is None or source_revision is None or session.source_revision != source_revision:
             raise ValueError("De actieve gevalideerde bron is gewijzigd of ontbreekt; selecteer de inroostering opnieuw.")
@@ -165,7 +135,7 @@ class NoShowApplicationService:
 
     def _save_event(self, event, *, acknowledged_possible=()):
         # All registration routes share the same transaction, clock and duplicate rules.
-        self.uow.begin_planning_write()
+        self.uow.begin_write()
         now = self.clock()
         context = event.context
         validate_registration_time(context.starts_at, context.ends_at, now)
@@ -293,7 +263,7 @@ class NoShowApplicationService:
         self.authorizer.require(self.identity, Permission.MANAGE_NO_SHOWS)
         if not reason.strip():
             raise ValueError("Een toelichting voor intrekking is verplicht.")
-        self.uow.begin_planning_write()
+        self.uow.begin_write()
         if self.uow.no_shows.get(no_show_id) is None:
             raise ValueError("Onbekende no-show.")
         if self.uow.no_show_revocations.for_no_show(no_show_id) is not None:
@@ -479,3 +449,46 @@ class ProposalDecisionApplicationService:
         result = reject_from_dashboard(proposal, case, self.identity.subject_id, reason_category, reason)
         self._persist(proposal, result)
         return result
+
+
+
+def collect_bookings(client, client_id, bindings, persons, imported_at, days, weekoffset,
+                     task_codes, period, catalog_overlap, planning_definitions, checkpoint=lambda: None):
+    bindings = tuple(bindings)
+    persons = tuple(persons)
+    if (not bindings and task_codes is None) or any(not b.task_code.strip() for b in bindings):
+        raise ValueError("Sportlink-synchronisatie vereist concrete diensten en taakcodes")
+    bookings, signals = [], []
+    codes = sorted({b.task_code for b in bindings}) if task_codes is None else tuple(task_codes)
+    if not codes or len(set(codes)) != len(codes) or any(not c.strip() for c in codes):
+        raise ValueError("Sportlink-synchronisatie vereist unieke taakcodes")
+    for task_code in codes:
+        checkpoint()
+        fetched = client.fetch_rows(client_id=client_id, task_code=task_code, days=days, weekoffset=weekoffset)
+        result = SportlinkVrijwilligersAdapter().import_rows(task_code=task_code, rows=fetched.rows,
+            services=bindings, imported_at=imported_at, persons=persons, period=period, catalog_overlap=catalog_overlap, planning_definitions=planning_definitions)
+        bookings.extend(result.bookings)
+        signals.extend(result.signals)
+    return bookings, signals, codes
+
+
+def store_bookings(uow, session, bookings, signals, codes, refresh_state, imported_at, planning_catalog):
+    revision = str(uuid4())
+    uow.sportlink_bookings.replace_all(bookings)
+    for entry in uow.temporary_planning.all():
+        uow.temporary_planning.remove(entry.assignment.assignment_id)
+    if refresh_state is None:
+        refresh_state = dict(start=session.period.start.isoformat(), end=session.period.end.isoformat(),
+            fetched_at=imported_at.isoformat(), codes=list(codes),
+            tasks=[dict(task_code=code) for code in codes])
+    refresh_state = dict(refresh_state, session_id=session.session_id, source_revision=revision)
+    refresh_state["tasks"] = [dict(row, bookings=sum(b.task_code == row["task_code"] for b in bookings))
+                              for row in refresh_state["tasks"]]
+    refresh_state["identity"] = booking_identity_report(bookings)
+    refresh_state["status"] = "Geslaagd, met aandachtspunten" if any(s.severity == "WARNING" for s in signals) else "Geslaagd"
+    uow.sportlink_bookings.save_refresh_state(refresh_state)
+    uow.sportlink_bookings.save_refresh_state(dict(
+        start=refresh_state["start"], end=refresh_state["end"], at=refresh_state["fetched_at"],
+        status=refresh_state["status"], message="", codes=refresh_state["codes"],
+        tasks=refresh_state["tasks"], session_id=session.session_id), "attempt")
+    uow.planning_sessions.save(replace(session, source_revision=revision, catalog=session.catalog or planning_catalog))

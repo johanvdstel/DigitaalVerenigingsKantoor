@@ -7,7 +7,7 @@ from test_historical_backlog_v05 import history_row, history_text
 from test_volunteer_planning_integration_v05 import snapshot
 
 
-def test_missing_then_valid_then_invalid_history_refresh_keeps_planning(operational_page):
+def test_optional_history_does_not_block_replacement(operational_page):
     app, db, _ = operational_page
     assert any('Historische urenbron:' in w.value and 'ontbreekt' in w.value for w in app.warning)
     before = snapshot(db)
@@ -18,7 +18,8 @@ def test_missing_then_valid_then_invalid_history_refresh_keeps_planning(operatio
     assert not app.exception
     candidate_buttons(app)[0].click().run()
     assert any('vorig seizoen: 6.' in c.value for c in app.markdown)
-    assert snapshot(db)==before
+    assert snapshot(db)[:2] == before[:2]
+    before = snapshot(db)
     candidate_checks(app)[0].check().run()
     app.button(key='planner-assign').click().run()
     assert not app.exception
@@ -30,8 +31,10 @@ def test_missing_then_valid_then_invalid_history_refresh_keeps_planning(operatio
     assert any('onbetrouwbare' in w.value for w in app.warning)
     assert any('Melding' in t.value and any('achterstand niet gebruikt' in message
                for message in t.value['Melding']) for t in app.table)
-    assert snapshot(db)==after
-    # Undo still works after historical-source quality changes.
+    assert snapshot(db)[1] == ()
+    # Undo still works in a new planning with an unreliable optional source.
+    candidate_checks(app)[0].check().run()
+    app.button(key='planner-assign').click().run()
     next(b for b in app.button if (b.key or '').startswith('planner-undo-duty-')).click().run()
     assert not app.exception
     assert candidate_buttons(app)

@@ -119,7 +119,7 @@ def test_save_and_navigation_keep_validated_source_and_temporary_work(tmp_path, 
     before = snapshot(db)
 
     app.button(key="nav-sources").click().run()
-    assert next(b for b in app.button if b.label == "Sportlink-inroosteringen synchroniseren").disabled
+    assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     new_folder = tmp_path / "andere exports"
     new_folder.mkdir()
     field = next(w for w in app.text_input if w.label == "Sportlink-exportmap")

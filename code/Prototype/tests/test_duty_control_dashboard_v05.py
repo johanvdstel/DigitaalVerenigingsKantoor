@@ -89,7 +89,7 @@ def test_memory_end_to_end_identity_period_and_date(tmp_path):
 
 def test_b02_same_row_through_dashboard(tmp_path):
     files = uploads(tmp_path)
-    files['teams'] = b'Rel. code;Team;Teamsoort;Teamrol;Spelend lid\nM1;A;Bond;Trainer;Ja\nM1;B;Vereniging;Teamspeler;Ja\n'
+    files['teams'] = b'Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\nM1;A;Bond;Trainer;Ja;Zaterdag\nM1;B;Vereniging;Teamspeler;Ja;Zaterdag\n'
     view = load_duty_dashboard(files, as_of=TODAY, source_period='2026')
     assert view.rows[0].expected == '0'
     assert 'Geen relevante voetbaldeelname' in view.rows[0].why
@@ -132,10 +132,10 @@ def test_streamlit_initial_render(tmp_path):
     assert radio.options == ['Alle', 'Alleen afwijkingen', 'Alleen niet betrouwbaar beoordeelbaar']
 
 
-@pytest.mark.parametrize('body', [b'M1;"unfinished', b'M1;A;Bond;Teamspeler;Ja;extra'])
+@pytest.mark.parametrize('body', [b'M1;"unfinished', b'M1;A;Bond;Teamspeler;Ja;Zaterdag;extra'])
 def test_malformed_csv_is_not_silently_repaired(tmp_path, body):
     files = uploads(tmp_path)
-    files['teams'] = b'Rel. code;Team;Teamsoort;Teamrol;Spelend lid\n' + body
+    files['teams'] = b'Rel. code;Team;Teamsoort;Teamrol;Spelend lid;Speeldag\n' + body
     with pytest.raises(ValueError, match='Teams'):
         load_duty_dashboard(files, as_of=TODAY, source_period='2026')
 
