@@ -1,8 +1,8 @@
-# Ledendiensten plannen met DVK v0.5.0
+# Ledendiensten plannen met DVK — A4 (geaccepteerd, nog niet vrijgegeven)
 
 ## 1. Open Ledendienst Planning
 
-Controleer bovenaan de actieve codeversie. Kies **Bestaande planning hervatten** als je verder wilt met de bewaarde periode. Hervatten gebruikt dezelfde broncontext en tijdelijke indelingen. Kies **Start nieuwe planning** voor een nieuwe periode. DVK stelt de eerstvolgende kalenderweek voor en laadt de benodigde bronnen na de start. Lees de bevestiging voordat je een bestaande planning vervangt.
+Controleer bovenaan de actieve codeversie. Kies **Bestaande planning hervatten** om met dezelfde broncontext en tijdelijke indelingen verder te werken, zonder bronvernieuwing. Kies **Start nieuwe planning** voor een verse planning, ook voor dezelfde periode. Lees de waarschuwing en bevestig. Meld je eenmaal aan bij Sportlink; DVK vernieuwt alle vijf CSV-bronnen en beide API-bronnen automatisch. Je bestaande planning blijft behouden tot de nieuwe planning succesvol is gestart. Bij mislukking of afbreken blijft je planningswerk behouden. Als automatisch ophalen niet lukt, gebruik dan **Sportlink-exportbestanden handmatig verwerken** op het startscherm: selecteer vijf bestanden, bereid vervanging voor en bevestig.
 
 ## 2. Controleer bronstatus en kies een dienst
 
@@ -18,7 +18,7 @@ Open **Planning beoordelen**. Controleer het rooster en de tijdelijke werkvoorra
 
 ## 5. Verwerk en stem af
 
-Verwerk goedgekeurde indelingen handmatig in Sportlink. Controleer vóór synchronisatie of het werk is afgehandeld. Een geslaagde bewuste synchronisatie maakt de nieuwe Sportlink-bezetting leidend en vervangt de lokale werkvoorraad. Bij een mislukte synchronisatie blijft de vorige werkvoorraad behouden. **Brongegevens vernieuwen** ververst kandidaatbronnen. **Sportlink-inroosteringen synchroniseren** haalt de feitelijke inroosteringen op.
+Verwerk goedgekeurde indelingen handmatig in Sportlink. Controleer vóór een nieuwe planning of dit werk is afgehandeld. Start daarna bewust een nieuwe planning om alle bronnen integraal te vernieuwen. De nieuwe Sportlink-bezetting is leidend; tijdelijke DVK-indelingen vervallen pas bij succesvolle start. Er is geen afzonderlijke bron- of roostervernieuwing meer.
 
 ## Verwante taken
 

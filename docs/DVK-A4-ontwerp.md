@@ -1,6 +1,6 @@
 # DVK A4 — Integratie RPA-bronvernieuwing
 
-Status 29 december 2026: A4.0–A4.3 geaccepteerd; A4.4.1–3 afgesloten; A4.4.4a/b/c/c-add geaccepteerd; A4.4.4d documentaire vastlegging in draft-PR #83, eindcontrole en acceptatie volgen; A4.4.5 en A4.5 open. Operationele baseline e4b1e525ac4745f2bb12c06208019b33cdce2de2; release v0.5.0 e0b46f3ad4811219a993fc7b43ccd9c4cb7bff3f.
+Status 30 december 2026: A4.0–A4.4 afgesloten; A4.5 en A4.5-add functioneel geaccepteerd. Geldend herontwerp staat in de laatste sectie; eerdere ontwerpbesluiten zijn historisch waar vervangen. PR #83 draft; merge en formele A4-afsluiting volgen.
 
 ## A4.0 — A3 referentie
 A1 inventarisatie, A2 compatibiliteit en A3 Playwright-proef afgerond. A3 geaccepteerd 24 december 2026. Koude start: Python 3.13.15, Playwright 1.66.1, Greenlet 3.5.6, Chrome 159.0.8154.58; één interactieve login, vijf exports (663/136/145/463/663 records), 73,4 seconden, seizoen 2026/2027, logout en sluiting. Dit zijn waarnemingen, geen vaste acceptatienormen. A3 stelde zoekfilters in maar niet expliciet alle exportkolommen; onafhankelijkheid van gebruikersinstellingen is nog onbewezen.
@@ -337,3 +337,18 @@ Drie synthetische schermtoestanden Gereed, Wacht op bevestiging en Beëindigd ge
 Johan bevestigde expliciet dat publicatie de actieve planning niet reset. Een planner kan tijdens een sessie ontdekken dat iemand inmiddels is ingeroosterd, waardoor open roosterdiensten en openstaande vrijwilligersuren veranderen. Actualisering van Overzicht per periode (CSV) en Sportlink Vrijwilligers (API) moet mogelijk blijven zonder verlies van planningswerk. Ophalen, publiceren en expliciete bronvernieuwing blijven afzonderlijke handelingen; publicatie laat geladen context en planning intact. Waarschuwing blijft: “Publiceren vervangt de vijf bestaande exportbestanden. De geladen broncontext en actieve planning blijven ongewijzigd.” Geen aanvullende inventarisatie of ontwerpwijziging. Volledige historische reconstructie onafhankelijk van CSV's is niet afzonderlijk bewezen en wordt niet geclaimd.
 
 A4.5 toetst expliciet de samenhang van gewijzigde vrijwilligersuren en inroosteringen tijdens actieve planning, echte API-responsen en het afgesproken bronaanroepgedrag. A4.4.5 integrale technische verificatie volgt pas na documentaire acceptatie van A4.4.4d. A4.5, praktische Windows-verificatie en W3 blijven open; geen operationele vrijgave of merge. A4.4.4d documentaire eindcontrole en acceptatie volgen.
+
+
+## A4.5 — Geldend herontwerp (geaccepteerd 30 december 2026)
+
+Dit besluit vervangt de eerdere bediening onder Databronnen, de afzonderlijke publicatiebevestiging en afzonderlijke bron- of vrijwilligersvernieuwing (onder meer F1–F3, F14 en de eerdere herbevestiging aan het einde van A4.4.4d). Die passages blijven uitsluitend historisch bewijs. Technische validatie, publicatie, herstel, broncontracten en procesveiligheid blijven gelden.
+
+- Bestaande planning hervatten: geen RPA, publicatie, CSV-inlezing of API-aanroep; opgeslagen context en tijdelijke indelingen behouden.
+- Start nieuwe planning: ook voor dezelfde periode mogelijk. Waarschuw vooraf voor verlies van tijdelijke indelingen; expliciete bevestiging autoriseert de integrale verwerking. Eén Sportlink-login, vijf exports, validatie, automatische publicatie, inlezing en beide API's, daarna nieuwe planning zonder tijdelijke indelingen. Geen afzonderlijke vrijwilligersvernieuwing.
+- Bestaande planning blijft behouden totdat de nieuwe planning succesvol is gestart; bij afbreken of mislukking blijft het planningswerk behouden. Dit is geen garantie dat een reeds succesvol gepubliceerde exportset bij een latere fout wordt teruggedraaid.
+- Handmatige terugvalroute op het planningsstartscherm: vijf bestanden selecteren, valideren en bevestigen; dezelfde integrale planningstart zonder RPA-browser. Geen onbewezen exportmoment of seizoen vastleggen.
+- Databronnen is informatie en configuratiebeheer, niet de normale startplaats. Technische historie blijft beschikbaar. Geen Sportlink-writeback.
+
+Aanleiding: op 29 december vernieuwde de afzonderlijke bronactie CSV's en Programma maar niet Vrijwilligers; afzonderlijke roosteractualisering verwijderde een tijdelijke indeling. De waarneming leidde tot het expliciet geaccepteerde herontwerp, niet tot een onbewezen technische oorzaakanalyse.
+
+A4.4.4d en A4.4.5 zijn administratief afgesloten op bestaand bewijs; geen extra technische ronde. Lokale eerdere proefopruiming door Codex gerapporteerd. Zie [A4-acceptatieverslag](DVK-A4-acceptatieverslag.md) voor de integrale acceptatie en beperkingen.
