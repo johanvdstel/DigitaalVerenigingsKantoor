@@ -85,7 +85,7 @@ def test_next_week_and_one_ordered_load_cycle(sources, tmp_path):
     with database.unit_of_work() as uow:
         assert PlanningSessionApplicationService(uow, IDENTITY).current().period == expected
     ordered = [("csv", name) for name in (*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME)]
-    ordered += [("program", None)] + [("volunteers", code) for code in load_shift_catalog().task_codes]
+    ordered += [("volunteers", code) for code in load_shift_catalog().task_codes] + [("program", None)]
     assert calls == ordered
     for _ in range(2):
         app.run()
@@ -207,11 +207,14 @@ def test_competition_matchday_applies_on_source_refresh_and_persists(sources, tm
     assert fresh.session_state["candidate-context"] == before
     assert calls == before_calls
 
-    fresh.button(key="nav-sources").click().run()
-    fresh.button(key="load-candidate-sources").click().run()
+    fresh.button(key="start-new-planning").click().run()
+    fresh.date_input(key="planning-from").set_value(before.period.start).run()
+    fresh.button(key="activate-planning").click().run()
+    fresh.button(key="confirm-close-planning").click().run()
     assert not fresh.exception
     assert calls == before_calls + [
         *(("csv", name) for name in (*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME)),
+        *(("volunteers", code) for code in load_shift_catalog().task_codes),
         ("program", None),
     ]
     after = fresh.session_state["candidate-context"]
@@ -262,48 +265,17 @@ def test_partial_sources_stay_explicit_and_only_safe_results_are_used(sources, t
     app.button(key="nav-planning").click().run()
     app.button(key="activate-planning").click().run()
     assert not app.exception
-    rows = statuses(app)
-    program = rows.loc["Sportlink Programma", "Status"]
-    volunteers = rows.loc["Sportlink Vrijwilligers", "Status"]
-    if fault.startswith("missing"):
-        assert program == "Niet opgehaald"
-        missing = "Functies.csv" if fault == "missing-csv" else "Leden.csv"
-        assert rows.loc[missing, "Status"] == "Niet beschikbaar"
-        assert "ontbreekt" in rows.loc[missing, "Toelichting"]
-    if fault == "missing-members":
-        assert volunteers == "Niet opgehaald"
-        assert "Leden.csv" in rows.loc["Sportlink Vrijwilligers", "Toelichting"]
-        assert calls == [("csv", "Leden.csv")]
-    if fault == "invalid-csv":
-        assert program == "Niet opgehaald"
-        assert rows.loc["Functies.csv", "Status"] == "Niet beschikbaar"
-        assert "ontbrekende verplichte kolommen" in rows.loc["Functies.csv", "Toelichting"]
-    if fault in {"programma", "invalid-programma"}:
-        assert program == "Aanvraag mislukt"
-        assert rows.loc["Leden.csv", "Status"] == "Ingelezen"
-        diagnosis = "ongeldige respons" if fault == "invalid-programma" else "verbinding of gegevensoverdracht"
-        assert diagnosis in rows.loc["Sportlink Programma", "Toelichting"]
-        assert "synthetic-private" not in rows.loc["Sportlink Programma", "Toelichting"]
-    if fault not in {"missing-members", "vrijwilligers"}:
-        assert volunteers == "Geslaagd, geen inroosteringen"
-    if fault == "vrijwilligers":
-        assert volunteers == "Laatste verversing mislukt"
-        assert program == "Geslaagd, geen operationele wedstrijden"
-        assert "Geen gevalideerde bron gepubliceerd" in rows.loc["Sportlink Vrijwilligers", "Toelichting"]
-    has_valid_occupancy = fault not in {"missing-members", "vrijwilligers"}
-    assert next(metric.value for metric in app.metric if metric.label == "Ingeroosterd in Sportlink") == (
-        "0" if has_valid_occupancy else "Onbekend")
-    next(button for button in app.button if (button.key or "").startswith("planner-duty-")).click().run()
-    assert any(item.value == ("Geen boekingen" if has_valid_occupancy else "Onbekend") for item in app.markdown)
-    assert not app.exception
-    assert any("Kandidaten zijn beschikbaar na een geslaagde bronimport" in item.value for item in app.info)
-    assert not any((widget.key or "").startswith("candidate-pick-") for widget in app.checkbox)
-    assert not any("eerste automatische bronlading" in item.value for item in app.warning)
+    assert app.error and not app.metric
+    assert "synthetic-private" not in str(app.error)
+    assert ("program", None) in calls if "programma" in fault else ("program", None) not in calls
+    if "csv" in fault or fault == "missing-members":
+        assert not any(kind == "volunteers" for kind, _ in calls)
     with database.unit_of_work() as uow:
-        sessions = PlanningSessionApplicationService(uow, IDENTITY)
-        current = sessions.current()
-        assert not current.initial_load_pending and sessions.candidate_sources(current.session_id) is not None
-    assert bool(snapshot(database)[2]) == has_valid_occupancy
+        assert uow.planning_sessions.get() is None
+        assert not uow.sportlink_bookings.all()
+    fresh, _ = open_page(tmp_path)
+    fresh.button(key="nav-planning").click().run()
+    assert not any(button.key == "resume-planning" for button in fresh.button)
 
 
 @pytest.mark.parametrize("stop_at", ["before-volunteers", "before-context-commit"])
@@ -348,32 +320,23 @@ with (
     patch.object(SportlinkProgrammaClient, "fetch_rows", return_value=ProgrammaFetchResult(())),
     patch.object(SportlinkVrijwilligersClient, "fetch_rows", volunteers),
 ):
-    NewPlanningApplicationService(database, IDENTITY).start(
-        period=PERIOD, catalog=catalog, source_period="2026-2027", client_id="synthetic", progress=progress,
-    )
+    from dvk.planning_session import PlanningSessionApplicationService
+    service = NewPlanningApplicationService(database, IDENTITY)
+    with database.unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
+        plan = service.snapshot(uow, PERIOD, None)
+    service.activate(service.prepare(PERIOD, plan, "2026-2027", "synthetic", progress))
 """, str(db_path), stop_at], env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
     assert child.returncode == (42 if stop_at == "before-volunteers" else 43)
 
     app, database = open_page(tmp_path)
     before = snapshot(database)
-    has_valid_occupancy = stop_at == "before-context-commit"
-    assert bool(before[2]) == has_valid_occupancy
-    assert len(before[0]) == int(has_valid_occupancy)
-    if has_valid_occupancy:
-        assert before[0][0].volunteer_name == "Afgeschermd"
+    assert not before[2] and not before[0]
     with database.unit_of_work() as uow:
-        sessions = PlanningSessionApplicationService(uow, IDENTITY)
-        current = sessions.current()
-        assert current.initial_load_pending
-        assert sessions.candidate_sources(current.session_id) is None
-
+        assert uow.planning_sessions.get() is None
     app.button(key="nav-planning").click().run()
-    app.button(key="resume-planning").click().run()
     assert not app.exception and not calls
-    assert any("niet volledig afgerond" in item.value and "Databronnen" in item.value for item in app.warning)
-    assert any("Wedstrijdcontext onbekend" in item.value for item in app.info)
-    status = statuses(app).loc["Sportlink Vrijwilligers", "Status"]
-    assert status == ("Technisch geslaagd" if has_valid_occupancy else "Niet opgehaald")
+    assert not any(b.key == "resume-planning" for b in app.button)
     assert snapshot(database) == before
 
 
@@ -383,15 +346,16 @@ def test_start_refuses_existing_work_before_reading_sources(sources, tmp_path):
     database = SQLiteDatabase(tmp_path / "dvk_v05.sqlite")
     progress = []
     service = NewPlanningApplicationService(database, IDENTITY)
-    args = dict(period=PERIOD, catalog=catalog, source_period="2026-2027",
-                client_id="synthetic", progress=progress.append)
-    session = service.start(**args)
-    assert [line.split()[0] for line in progress] == ["Lokale", "Wedstrijdprogramma", "Feitelijke"]
+    with database.unit_of_work() as uow:
+        PlanningSessionApplicationService(uow, IDENTITY).require_classifications()
+        plan = service.snapshot(uow, PERIOD, None)
+    session = service.activate(service.prepare(PERIOD, plan, "2026-2027", "synthetic", progress.append))
+    assert [line.split()[0] for line in progress] == ["Lokale", "Feitelijke", "Wedstrijdprogramma"]
     seed_work(database, catalog.bindings(PERIOD)[0].service)
     before = snapshot(database)
     before_calls = list(calls)
     with pytest.raises(ValueError, match="Bevestig"):
-        service.start(**args)
+        service.prepare(PERIOD, plan, "2026-2027", "synthetic", progress.append)
     assert calls == before_calls and snapshot(database) == before
     with database.unit_of_work() as uow:
         sessions = PlanningSessionApplicationService(uow, IDENTITY)

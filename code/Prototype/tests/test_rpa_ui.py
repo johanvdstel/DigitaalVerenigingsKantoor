@@ -20,11 +20,10 @@ def test_ready_and_manual_route(tmp_path):
     page = app_at(tmp_path)
     page.button(key="nav-sources").click().run()
     assert not page.exception
-    assert any("Sportlink-exportbestanden automatisch ophalen · Gereed" in m.value for m in page.markdown)
-    assert any(e.label == "Sportlink-exportbestanden handmatig verwerken" for e in page.expander)
-    assert any(m.value == "Haal alle vijf exportbestanden op. Je meldt je eenmaal aan bij Sportlink."
-               for m in page.markdown)
-    assert not page.button(key="rpa-start").disabled
+    assert not any(b.key == "rpa-start" for b in page.button)
+    page.button(key="nav-planning").click().run()
+    assert any("vijf exports" in c.value for c in page.caption)
+    assert not any(e.label == "Sportlink-exportbestanden handmatig verwerken" for e in page.expander)
 
 
 @pytest.mark.parametrize("stamp,local", [
@@ -36,27 +35,20 @@ def test_confirmation(monkeypatch, tmp_path, stamp, local):
     counts = dict.fromkeys(EXPORT_FILENAMES, 12)
     item = dict(id="a"*32, phase="waiting", season="2026/2027", exported=stamp,
                 directory=str(target), counts=counts, signals={"leden": 2})
-    page = view(monkeypatch, item)
-    assert "Wacht op bevestiging" in page.markdown[0].value
-    assert f"Seizoen 2026/2027 · Exportmoment {local}" in page.markdown[1].value
-    assert item["exported"] == stamp
-    assert page.caption[0].value == "Doelmap · Sportlink-Exports"
-    assert page.caption[0].proto.help == str(target)
-    assert len(page.dataframe) == 1
-    assert page.dataframe[0].value.to_dict("records") == [
-        {"Exportbestand": name, "Records": 12, "Meldingen": 2 if k == "leden" else 0}
-        for k, name in EXPORT_FILENAMES.items()]
-    assert [b.label for b in page.button] == ["Publiceren", "Verwerpen"]
-    assert "geladen broncontext en actieve planning blijven ongewijzigd" in page.warning[0].value
+    page = view(monkeypatch, item, [dict(ended=stamp, id=item["id"], outcome="mislukt",
+                                        code="CSV", published=True, activated=False, cleanup=[])])
+    assert local in page.caption[0].value
+    assert "exports gepubliceerd · planning niet gestart" in page.caption[0].value
+    assert not page.button
 
 
 @pytest.mark.parametrize("failed", [True, False])
 def test_cancel_feedback(monkeypatch, failed):
     row = dict(id="b"*32, ended="2026-12-28T22:18:49+00:00", outcome="afgebroken",
                code="CANCELLED", cleanup=["LOGOUT_FAILED"] if failed else [])
-    page = view(monkeypatch, history=[row])
-    assert "Beëindigd" in page.markdown[0].value
-    assert "De poging is afgebroken." in page.warning[0].value
-    assert ("afmelding bij Sportlink kon niet worden bevestigd" in page.warning[0].value) == failed
+    page = AppTest.from_string(f"from dvk.rpa_ui import result\nresult({row!r})").run()
+    messages = " ".join(x.value for x in [*page.warning, *page.info])
+    assert "De poging is afgebroken." in messages
+    assert ("afmelding bij Sportlink kon niet worden bevestigd" in messages) == failed
     assert not page.error
     assert row["cleanup"] == (["LOGOUT_FAILED"] if failed else [])

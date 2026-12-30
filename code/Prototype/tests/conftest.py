@@ -73,3 +73,14 @@ def historical_registration_context(monkeypatch):
         finally:
             self.clock = previous_clock
     monkeypatch.setattr(NoShowApplicationService, "register", historical)
+
+
+@pytest.fixture(autouse=True)
+def synthetic_planning_start(monkeypatch, request):
+    """AppTest uses the fixture's already staged exports, never an interactive browser."""
+    from dvk import rpa_application as app
+    from synthetic_renewal import staged_start
+    if "real_renewal" in request.fixturenames:
+        return
+    monkeypatch.setattr(app, "start_planning", staged_start)
+    monkeypatch.setattr(app, "fallback_available", lambda: False)

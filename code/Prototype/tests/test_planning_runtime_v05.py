@@ -157,7 +157,7 @@ def test_ui_new_planning_cancel_and_confirm(tmp_path):
     before = rows(db)
     app.button(key='start-new-planning').click().run()
     app.button(key='activate-planning').click().run()
-    assert 'niet meer nodig' in app.warning[0].value
+    assert any('niet meer nodig' in m.value for m in app.warning)
     assert 'Sportlink' in app.warning[0].value
     app.button(key='cancel-close-planning').click().run()
     assert rows(db) == before

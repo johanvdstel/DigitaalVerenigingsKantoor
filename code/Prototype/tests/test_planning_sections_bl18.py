@@ -28,8 +28,7 @@ def test_source_warning_stays_visible_while_detail_is_collapsed(operational_page
     members[1]["Lidstatus"] = "Onbekende synthetische status"
     write_rows(data, "leden", members)
     ctx = replace(context(data), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *args, **kwargs: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     details = next(item for item in app.get("popover") if item.proto.popover.label == "Bronstatus bekijken")
     assert not app.exception and not getattr(details.proto.popover, "open", False)
     diagnostic = next(node.value for node in details.dataframe if "Relatiecode" in node.value.columns)
@@ -41,8 +40,7 @@ def test_full_program_remains_available_in_collapsed_section(operational_page, m
     from test_candidate_context_v05 import row
     app, _, _ = operational_page
     ctx = replace(context(rows=[row("CKC O17-1", wedstrijddatum="2026-10-24T11:00:00+02:00")]), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *args, **kwargs: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     assert not app.exception
     program = next(section for section in app.expander if section.label.startswith("Volledig programma"))
     assert not program.proto.expanded
@@ -54,7 +52,7 @@ def test_unknown_occupancy_points_to_manual_sync_and_tracks_source(tmp_path):
     assert any("De Sportlink-bezetting is onbekend" in item.value and "Databronnen" in item.value for item in app.warning)
     assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     app.button(key="nav-sources").click().run()
-    assert any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
+    assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     app.button(key="nav-planning").click().run()
     assert sync(db, load_shift_catalog(), {})[0] is None
     app.run()

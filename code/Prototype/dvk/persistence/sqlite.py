@@ -125,12 +125,20 @@ class SQLiteUnitOfWork:
                 self._connection.close()
                 self._connection = None
             raise
-    def begin_planning_write(self) -> None:
+    def begin_write(self) -> None:
         """Serialize read/validate/write so concurrent confirmations cannot overfill."""
         if self._connection is None:
             raise RuntimeError("Unit of work is not active")
         if not self._connection.in_transaction:
             self._connection.execute("BEGIN IMMEDIATE")
+
+    def begin_planning_write(self, *, attempt_id=None) -> None:
+        self.begin_write()
+        from .. import rpa_state
+        if (Path.home() / rpa_state.ROOT / "active.json").exists():
+            active = rpa_state.active()
+            if active and active.get("plan") and active["id"] != attempt_id:
+                raise ValueError("Bronvernieuwing actief. Wacht tot de nieuwe planning is afgehandeld.")
 
     def commit(self) -> None:
         if self._connection is None: raise RuntimeError("Unit of work is not active")

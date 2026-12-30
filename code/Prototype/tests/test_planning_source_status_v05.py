@@ -123,10 +123,10 @@ def test_ui_shows_complete_table_and_refresh_preserves_planning(operational_page
     assert historical_row['Verplicht'] == 'Nee'
     assert historical_row['Beschikbaarheid'] == 'Ontbreekt'
     assert len(observed) == 1
-    app.button(key='load-candidate-sources').click().run()
+    assert not any(b.key == 'load-candidate-sources' for b in app.button)
     app.button(key='nav-planning').click().run()
     assert not app.exception
-    assert len(observed) == 2
+    assert len(observed) == 1
     assert 'selected_service_id' in app.session_state
 
 

@@ -289,10 +289,10 @@ def test_streamlit_confirmation_refreshes_staffing_and_candidate_list(tmp_path, 
     app.button(key="nav-planning").click().run()
     app.button(key="activate-planning").click().run()
     context = replace(many(), period=app.session_state["candidate-context"].period)
-    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *args, **kwargs: context)
-    app.button(key="nav-sources").click().run()
-    app.button(key="load-candidate-sources").click().run()
-    app.button(key="nav-planning").click().run()
+    monkeypatch.setattr(CandidateContextApplicationService, "load", lambda *args, **kwargs: (kwargs["before_programma"](), context)[1])
+    app.button(key="start-new-planning").click().run()
+    app.button(key="activate-planning").click().run()
+    app.button(key="confirm-close-planning").click().run()
     duty_buttons(app)[1].click().run()
     initial = [button.label for button in candidate_buttons(app)]
     assert len(initial) > 1

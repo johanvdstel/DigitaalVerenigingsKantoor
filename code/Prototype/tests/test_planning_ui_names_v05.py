@@ -108,10 +108,13 @@ def test_manual_source_controls_in_databronnen_and_no_show_roundtrip(tmp_path, m
     app, db = page(tmp_path)
     assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     app.button(key="nav-sources").click().run()
-    assert any("Leden.csv wordt bij synchroniseren uit de ingestelde exportmap" in c.value for c in app.caption)
+    assert not any(b.label == "Sportlink-inroosteringen synchroniseren" for b in app.button)
     from dvk.sportlink_exports import export_path
     export_path("leden").unlink()
-    app.button[ next(i for i,b in enumerate(app.button) if b.label == "Sportlink-inroosteringen synchroniseren") ].click().run()
+    app.button(key="nav-planning").click().run()
+    app.button(key="start-new-planning").click().run()
+    app.button(key="activate-planning").click().run()
+    app.button(key="confirm-close-planning").click().run()
     assert any("Leden.csv" in e.value and "ontbreekt" in e.value for e in app.error)
     catalog = load_shift_catalog()
     binding = catalog.bindings(PERIOD)[0]
@@ -132,7 +135,7 @@ def test_manual_source_controls_in_databronnen_and_no_show_roundtrip(tmp_path, m
 @pytest.mark.parametrize("mode", ["success", "transport", "decode"])
 def test_moved_sync_uses_existing_service_with_same_arguments_and_messages(tmp_path, monkeypatch, mode):
     import streamlit as st
-    import dvk.vrijwilligers_client as transport
+    import dvk.new_planning as transport
     import dvk.real_data_import as members
     catalog = load_shift_catalog()
     binding = catalog.bindings(PERIOD)[0]
@@ -143,7 +146,8 @@ def test_moved_sync_uses_existing_service_with_same_arguments_and_messages(tmp_p
         if mode == "decode":
             raise ValueError("Leden.csv: synthetisch onleesbaar bestand")
         return "synthetic CSV"
-    monkeypatch.setattr("dvk.local_csv_sources.read_export_text", read_local)
+    if mode == "decode":
+        monkeypatch.setattr("dvk.local_csv_sources.read_export_text", read_local)
     monkeypatch.setattr(members.SportlinkRealDataAdapter, "read_volunteer_persons", lambda text: people())
     monkeypatch.setattr(transport, "SportlinkVrijwilligersClient", lambda *a, **k: synthetic)
     monkeypatch.setenv("SPORTLINK_CLIENT_ID", "synthetic-client")
@@ -152,16 +156,16 @@ def test_moved_sync_uses_existing_service_with_same_arguments_and_messages(tmp_p
     seed_work(db, binding.service)
     before = snapshot(db)
     app.run()
-    app.button(key="nav-sources").click().run()
-    next(c for c in app.checkbox if c.key.startswith("confirm-source-")).check().run()
-    next(b for b in app.button if b.label == "Sportlink-inroosteringen synchroniseren").click().run()
+    app.button(key="start-new-planning").click().run()
+    app.button(key="activate-planning").click().run()
+    app.button(key="confirm-close-planning").click().run()
     assert not app.exception
     if mode != "success":
         assert app.error
         assert "synthetic-client" not in " ".join(e.value for e in app.error)
         assert snapshot(db) == before
         return
-    assert any("Sportlink-inroosteringen vernieuwd" in s.value for s in app.success)
+    assert any("nieuwe planning is gestart" in s.value for s in app.success)
     with db.unit_of_work() as u:
         assert len(u.sportlink_bookings.all()) == 1
         assert not u.temporary_planning.all()

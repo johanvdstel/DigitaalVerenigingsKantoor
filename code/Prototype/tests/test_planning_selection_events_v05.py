@@ -50,8 +50,7 @@ def test_choice_survives_confirmation_and_planning_wide_undo(operational_page):
 def test_multiple_candidates_within_capacity_confirm_and_undo(operational_page, monkeypatch):
     app, database, _ = operational_page
     context = replace(many(), period=app.session_state['candidate-context'].period)
-    monkeypatch.setattr(CandidateContextApplicationService, 'load', lambda *args, **kwargs: context)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, context)
     duty_buttons(app)[1].click().run()
     selected = app.session_state['selected_service_id']
     app.checkbox(key='planner-free-only').check().run()

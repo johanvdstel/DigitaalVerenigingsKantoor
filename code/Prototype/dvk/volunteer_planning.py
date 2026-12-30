@@ -151,15 +151,7 @@ class VolunteerPlanningApplicationService:
             raise ValueError("De planningssessie is gewijzigd; open de planning opnieuw.")
         if imported_at.tzinfo is None:
             raise ValueError("Ophaaltijd vereist een tijdzone")
-        window = request_window(period, imported_at.astimezone(TZ).date())
-        bindings = self.catalog.bindings(period)
-        session = self.uow.planning_sessions.get()
-        state = dict(session_id=session.session_id if session else None, start=period.start.isoformat(), end=period.end.isoformat(),
-                     fetched_at=imported_at.isoformat(), codes=list(self.catalog.task_codes),
-                     days=window.days, weekoffset=window.weekoffset,
-                     tasks=[dict(task_code=d.task_code, description=d.service_type,
-                                 services=sum(b.task_code == d.task_code for b in bindings),
-                                 status="Geslaagd") for d in self.catalog.definitions if d.task_code in self.catalog.task_codes])
+        window, bindings, state = booking_request(self.catalog, period, imported_at, current)
         attempt_tasks = [dict(row, status="Niet uitgevoerd") for row in state["tasks"]]
         class TrackingClient:
             def fetch_rows(self, **kwargs):
@@ -202,3 +194,15 @@ class VolunteerPlanningApplicationService:
             dict(start=state["start"], end=state["end"], at=state["fetched_at"],
                  status=status, message=message, codes=state["codes"], tasks=tasks, session_id=state["session_id"]), "attempt")
         self.uow.commit()
+
+
+def booking_request(catalog, period, imported_at, session=None):
+    window = request_window(period, imported_at.astimezone(TZ).date())
+    bindings = catalog.bindings(period)
+    state = dict(session_id=session.session_id if session else None, start=period.start.isoformat(), end=period.end.isoformat(),
+                 fetched_at=imported_at.isoformat(), codes=list(catalog.task_codes),
+                 days=window.days, weekoffset=window.weekoffset,
+                 tasks=[dict(task_code=d.task_code, description=d.service_type,
+                             services=sum(b.task_code == d.task_code for b in bindings),
+                             status="Geslaagd") for d in catalog.definitions if d.task_code in catalog.task_codes])
+    return window, bindings, state

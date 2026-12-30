@@ -70,22 +70,9 @@ def test_planner_and_explicit_refresh_call_boundaries(sources, tmp_path, monkeyp
     fresh.button(key="resume-planning").click().run()
     assert calls == []
     fresh.button(key="nav-sources").click().run()
-    fresh.button(key="load-candidate-sources").click().run()
-    assert api_counts(calls) == (1, 0)
-    from dvk.historical_backlog import HISTORICAL_FILENAME
-    assert [name for kind, name in calls if kind == "csv"] == [*EXPORT_FILENAMES.values(), HISTORICAL_FILENAME]
-    calls.clear()
-    sync = button_with(fresh, "sync-volunteers-")
-    assert sync.disabled
-    fresh.checkbox(key=f"confirm-source-{sync.key}").check().run()
-    fresh.checkbox(key=f"confirm-source-{sync.key}").uncheck().run()
-    assert sync.key == button_with(fresh, "sync-volunteers-").key
-    assert button_with(fresh, "sync-volunteers-").disabled and calls == []
-    fresh.checkbox(key=f"confirm-source-{sync.key}").check().run()
-    fresh.button(key=sync.key).click().run()
-    assert api_counts(calls) == (0, 4)
-    assert [name for kind, name in calls if kind == "csv"] == ["Leden.csv"]
-    calls.clear()
+    assert not any(b.key == "load-candidate-sources" or (b.key or "").startswith("sync-volunteers-")
+                   for b in fresh.button)
+    assert not calls
     fresh.button(key="nav-planning").click().run()
     fresh.button(key="start-new-planning").click().run()
     widget = fresh.date_input(key="planning-from")
@@ -286,7 +273,8 @@ def test_o2_no_usable_match_on_selected_day_keeps_full_program(monkeypatch, app_
     streamlit.expander.assert_called_once_with("Volledig programma · 1 wedstrijden")
 
 
-def test_upload_ui_preserves_active_planning_and_requires_confirmation(sources, tmp_path):
+def test_upload_ui_preserves_planning_until_confirmation(sources, tmp_path, monkeypatch):
+    monkeypatch.setattr("dvk.rpa_application.fallback_available", lambda: True)
     folder, calls = sources
     app, database = open_page(tmp_path)
     app.button(key="nav-planning").click().run()
@@ -298,7 +286,7 @@ def test_upload_ui_preserves_active_planning_and_requires_confirmation(sources, 
     before = snapshot(database)
     original = destination_state(folder)
     calls.clear()
-    app.button(key="nav-sources").click().run()
+    app.button(key="start-new-planning").click().run()
     files = exports(members=[dict(pid="M1", born="ongeldig", team="O17-1")])
     uploader = next(widget for widget in app.get("file_uploader") if widget.key == "export-set-upload")
     uploader.set_value([(f"upload-{index}.csv", data, "text/csv")
@@ -308,12 +296,13 @@ def test_upload_ui_preserves_active_planning_and_requires_confirmation(sources, 
     app.button(key="cancel-export-set").click().run()
     assert destination_state(folder) == original and calls == []
     app.button(key="prepare-export-set").click().run()
-    app.button(key="confirm-export-set").click().run()
-    assert not app.exception and calls == []
     assert snapshot(database) == before
+    app.button(key="confirm-export-set").click().run()
+    assert not app.exception and api_counts(calls) == (1, 4)
+    assert not snapshot(database)[1]
     with database.unit_of_work() as uow:
-        assert uow.planning_sessions.get() == session
-        assert uow.planning_sessions.candidate_sources(session.session_id) == candidates
+        assert uow.planning_sessions.get() != session
+        assert uow.planning_sessions.candidate_sources(session.session_id) is None
     assert {dataset: (folder / filename).read_bytes() for dataset, filename in EXPORT_FILENAMES.items()} == files
 
 

@@ -121,7 +121,7 @@ def active(aid=None):
     item = read(base() / "active.json")
     if item is not None:
         attempt_path(item.get("id"))
-        if item.get("phase") not in {"starting", "running", "waiting", "publishing", "blocked", "ending"}:
+        if item.get("phase") not in {"starting", "running", "waiting", "publishing", "processing", "activating", "blocked", "ending"}:
             raise ValueError("Ongeldige RPA-status.")
     if aid is not None and (not item or aid != item["id"]):
         raise ValueError("Deze poging is niet meer actief.")
@@ -152,6 +152,11 @@ def finish(item, outcome, code=None, cleanup=()):
             entry[key] = item["last"][key]
     if "counts" in item:
         entry["counts"] = item["counts"]
+    if item.get("plan"):
+        entry.update(published=bool(item.get("published")), activated=bool(item.get("activated")),
+                     manual=bool(item.get("manual")), previous=bool(item["plan"]["previous"]),
+                     fallback=(outcome == "mislukt" and not item.get("published")
+                               and item.get("code") not in {"STALE", "RESTORED", "PUBLICATION_CHECK"}))
     entries = [entry] + [e for e in history() if e["id"] != aid]
     write(base() / "history.json", {"entries": entries[:10]})
     (base() / "active.json").unlink()

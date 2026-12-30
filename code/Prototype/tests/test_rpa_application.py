@@ -166,30 +166,26 @@ def test_invalid_progress_and_stale_request(waiting):
     assert state.active(aid)["phase"] == "waiting"
 
 
-def test_six_states_across_independent_views(waiting):
+def test_planning_progress_across_independent_views(waiting, monkeypatch):
     from streamlit.testing.v1 import AppTest
+    monkeypatch.setattr(app, "recover", lambda: None)
     aid, folder, *_ = waiting
     item = state.active()
 
     def screen(title, controls):
-        view = AppTest.from_string("from dvk.rpa_ui import render\nrender('synthetic')").run(timeout=10)
+        view = AppTest.from_string(f"from dvk.rpa_ui import progress\nprogress('{aid}')").run(timeout=10)
         assert not view.exception
-        assert title in view.markdown[0].value
+        assert title in view.info[0].value
         assert [b.label for b in view.button] == controls
 
     state.save(item, "running")
-    for step, title in (("login", "Aanmelden"), ("columns", "Bezig")):
-        state.write(folder / "status.json", dict(attempt_id=aid, step=step, dataset=None, number=0))
-        screen(title, ["Afbreken"])
-    state.save(item, "publishing")
-    screen("Publiceren", [])
-    state.save(item, "waiting")
-    screen("Wacht op bevestiging", ["Publiceren", "Verwerpen"])
-    screen("Wacht op bevestiging", ["Publiceren", "Verwerpen"])
-    app.decide(aid, False)
-    screen("Beëindigd", ["Ophalen"])
-    (state.base() / "history.json").unlink()
-    screen("Gereed", ["Ophalen"])
+    state.write(folder / "status.json", dict(attempt_id=aid, step="login", dataset=None, number=0))
+    screen("Aanmelden", ["Afbreken"])
+    for phase in ("waiting", "publishing", "processing"):
+        state.save(item, phase)
+        screen("Brongegevens verwerken", ["Afbreken"])
+    state.save(item, "activating")
+    screen("Nieuwe planning openen", [])
 
 
 def test_lost_supervisor_after_complete_handoff(waiting):

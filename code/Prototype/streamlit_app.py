@@ -19,7 +19,7 @@ from dvk.team_matchday import EMERGENCY_MATCHDAY_REASON
 from dvk.application_version import active_application_version
 from dvk.planning_source_presenter import planning_source_rows, skipped_team_matches_note
 from dvk.candidate_context import CandidateContextApplicationService, CandidateSourceError
-from dvk.new_planning import NewPlanningApplicationService
+from dvk.new_planning import planner_identity as _planner_identity
 from dvk.no_show import NoShowEvent, TZ, season_id
 from dvk.persistence import SQLiteDatabase
 from dvk.persistence.schema_validation import SchemaValidationError
@@ -37,10 +37,9 @@ from dvk import rpa_ui
 from dvk.sportlink_exports import (
     ExportFileError, default_export_directory, export_location_hint,
 )
-from dvk.real_data_import import SportlinkRealDataAdapter
 from dvk.shift_catalog import load_shift_catalog
 from dvk.volunteer_planning import VolunteerPlanningApplicationService
-from dvk.duty_control_presenter import EXPORTS, FILTERS, load_duty_dashboard, suggested_season, validate_season
+from dvk.duty_control_presenter import EXPORTS, FILTERS, suggested_season, validate_season
 
 DAGEN = ("ma", "di", "wo", "do", "vr", "za", "zo")
 MATCH_LABELS = {"no_match_context": "Geen wedstrijd", "no_match_that_day": "Geen wedstrijd", "home_match_overlaps_service": "Thuiswedstrijd overlapt", "home_match_same_day": "Thuiswedstrijd", "away_match_overlaps_service": "Uitwedstrijd overlapt", "away_match_same_day": "Uitwedstrijd"}
@@ -111,6 +110,7 @@ def _planning_entry(database, identity, session):
         st.info(f"Bewaarde planning: {_period_label(session.period)}")
         st.caption(_source_label(stored.context if stored else None, known))
         if st.button("Bestaande planning hervatten", key="resume-planning"):
+            st.session_state.pop("renewal", None)
             st.session_state["planning-resumed"] = session.session_id
             st.session_state.pop("planning-close-request", None)
             st.rerun()
@@ -132,18 +132,23 @@ def _planning_entry(database, identity, session):
     else:
         period = PlanningPeriod(selected, selected)
     st.markdown(f"**Roosterperiode: {_period_label(period)}**")
-    suggested = suggested_season(period.start)
-    source_period = st.text_input("Seizoen van Overzicht per periode", value=suggested,
-                                 key=f"start-source-season-{suggested}",
-                                 help="Controleer of dit seizoen overeenkomt met het lokale Sportlink-bestand.")
-
+    st.warning("Bij het starten van een nieuwe planning worden alle brongegevens vernieuwd. "
+               "Eventuele tijdelijke DVK-indelingen gaan verloren zodra de nieuwe planning succesvol is gestart. "
+               "Bestaande Sportlink-inroosteringen blijven behouden.")
+    st.caption("Je meldt je eenmaal aan bij Sportlink. DVK haalt vijf exports op, controleert en publiceert ze automatisch.")
+    previous = session.session_id if session else None
+    if rpa_ui.app.fallback_available():
+        try:
+            _render_export_processing(default_export_directory(), database, period, previous)
+        except rpa_ui.app.ERRORS:
+            st.error("Controleer de exportmap in Databronnen.")
     start = st.button("Start nieuwe planning", key="activate-planning", type="primary")
     if session:
         if start:
-            st.session_state["planning-close-request"] = (session.session_id, period, source_period)
+            st.session_state["planning-close-request"] = (session.session_id, period)
         pending = st.session_state.get("planning-close-request")
         start = False
-        if pending == (session.session_id, period, source_period):
+        if pending == (session.session_id, period):
             st.warning("De tijdelijke DVK-indelingen vervallen. Bevestig dat ze niet meer nodig zijn "
                        "en dat de noodzakelijke handmatige verwerking in Sportlink is afgehandeld.")
             start = st.button("Vervangen en nieuwe planning starten", key="confirm-close-planning")
@@ -154,22 +159,21 @@ def _planning_entry(database, identity, session):
             st.session_state.pop("planning-close-request")
     if not start:
         return
+    _launch(database, period, previous)
+
+
+def _launch(database, period, previous, manual=None):
     try:
-        with database.unit_of_work() as uow:
-            catalog = PlanningSessionApplicationService(uow, identity).catalog()
-        with st.status("Bronnen voor de nieuwe planning laden…", expanded=True) as progress:
-            started = NewPlanningApplicationService(database, identity).start(
-                period=period, catalog=catalog, source_period=source_period,
-                client_id=_sportlink_client_id, progress=progress.write,
-                expected_session_id=session.session_id if session else None,
-            )
+        aid = rpa_ui.app.start_planning(database, period, previous, manual)
     except ValueError as exc:
         st.error(str(exc))
         return
-    _clear_period_widgets()
+    except (OSError, sqlite3.DatabaseError):
+        st.error("Controleer de exportmap en de lokale database.")
+        return
+    _clear_export_preview()
     st.session_state.pop("planning-close-request", None)
-    st.session_state["planning-resumed"] = started.session_id
-    st.session_state["candidate-season"] = source_period
+    st.session_state["renewal"] = aid
     st.rerun()
 
 
@@ -191,6 +195,25 @@ def _render_planning():
     database = SQLiteDatabase(Path(__file__).with_name("dvk_v05.sqlite"))
     database.initialize()
     identity = _planner_identity()
+    try:
+        item = rpa_ui.state.active()
+    except rpa_ui.app.ERRORS:
+        st.error("De vernieuwingsstatus is niet beschikbaar. Controleer de RPA-map.")
+        return
+    if item:
+        st.subheader("Ledendienst Planning")
+        st.session_state["renewal"] = item["id"]
+        rpa_ui.progress(item["id"])
+        return
+    aid = st.session_state.get("renewal")
+    if aid:
+        row = next((r for r in rpa_ui.state.history() if r["id"] == aid), None)
+        if row:
+            rpa_ui.result(row)
+            if row.get("activated"):
+                _clear_period_widgets()
+                st.session_state["planning-resumed"] = aid
+                del st.session_state["renewal"]
     with database.unit_of_work() as uow:
         sessions = PlanningSessionApplicationService(uow, identity)
         active_session = sessions.current()
@@ -223,7 +246,7 @@ def _render_planning():
         st.rerun()
     if active_session.initial_load_pending:
         st.warning("De eerste automatische bronlading is niet volledig afgerond. "
-                   "Ga naar Ledendiensten → Databronnen om ontbrekende bronnen alsnog te laden.")
+                   "Start een nieuwe planning om ontbrekende bronnen te laden.")
     if active_session.source_revision and active_session.catalog is None:
         st.warning("Deze bewaarde sessie heeft nog geen ingelezen lokale catalogus. "
                    "Gebruik Dienstencatalogus opnieuw laden onder Databronnen.")
@@ -411,7 +434,7 @@ def _render_candidate_diagnostics(candidate_context):
                                "Melding": s.message} for s in history.signals])
         st.caption(f"Exportseizoen: {candidate_context.source_period}")
         st.caption("Ingelezen bestanden: " + ", ".join(candidate_context.source_files))
-        st.caption("Bestanden handmatig gewijzigd? Kies Brongegevens vernieuwen in Databronnen.")
+        st.caption("Een nieuwe planning vernieuwt alle bronnen.")
         stats = candidate_context.stats
         st.caption(f"Kandidaatbronnen geladen: {candidate_context.fetched_at:%d-%m-%Y %H:%M}. Programma API: {stats.calls} aanvraag, {stats.retries} herhalingen, {stats.failures} definitieve fouten.")
         if candidate_context.error:
@@ -438,7 +461,7 @@ def _render_candidate_diagnostics(candidate_context):
 def _render_booking_diagnostics(source_matches, period, success, attempt, source_bookings):
     if not source_matches:
         st.warning("De Sportlink-bezetting is onbekend voor deze periode. "
-                   "Ga naar Databronnen om feitelijke inroosteringen handmatig op te halen.")
+                   "Start een nieuwe planning om actuele inroosteringen op te halen.")
     st.caption(f"Gekozen periode: {period.start:%d-%m-%Y} t/m {period.end:%d-%m-%Y}")
     if success:
         st.caption(f"Laatste geslaagde bronperiode: {success['start']} t/m {success['end']}; opgehaald: {success['fetched_at']}")
@@ -793,54 +816,6 @@ def _render_dashboard_actions(database, identity, session, service, need, select
             st.rerun()
 
 
-def _planner_identity():
-    return Identity("demo-planner", "Demo planner", frozenset({
-        Permission.VIEW_PLANNING, Permission.DECIDE_PROPOSAL, Permission.MANAGE_NO_SHOWS,
-    }))
-
-
-def _render_volunteer_sync(database, identity, catalog, period, active_session,
-                           temporary_rows, source_matches):
-    sync_key = f"sync-volunteers-{active_session.session_id}-{active_session.source_revision}"
-    with st.expander("Feitelijke Sportlink-inroosteringen ophalen"):
-        st.caption(export_location_hint(("leden",)))
-        st.caption("Leden.csv wordt bij synchroniseren uit de ingestelde exportmap gelezen voor persoonskoppeling.")
-        st.caption("Alle actieve catalogustaakcodes worden opgehaald voor de gekozen periode. Bij succes vervallen alle tijdelijke indelingen. Boekingen zonder betrouwbare persoonskoppeling tellen mee in de bezetting; no-showregistratie is daarop niet beschikbaar.")
-        replace_confirmed = False
-        replacing = bool(active_session and (active_session.source_revision or temporary_rows))
-        if replacing:
-            replace_confirmed = st.checkbox("Ik bevestig dat tijdelijke indelingen mogen vervallen, niet langer nodig zijn en dat noodzakelijke handmatige verwerking in Sportlink is afgehandeld.", key=f"confirm-source-{sync_key}")
-            st.caption("DVK controleert deze verklaring niet. Bij een mislukte synchronisatie blijft de bestaande planning behouden.")
-        if not source_matches:
-            st.warning("De actuele bezetting van de vrijwilligersdiensten is nog niet beschikbaar voor deze roosterperiode. Haal de roostergegevens op via de onderstaande knop om de bezetting en resterende behoefte te kunnen bepalen.")
-        if st.button("Sportlink-inroosteringen synchroniseren", key=sync_key, disabled=replacing and not replace_confirmed):
-            try:
-                persons = LocalCsvSourceApplicationService().volunteer_persons()
-                with database.unit_of_work(migrate_schema=False) as uow:
-                    sessions = PlanningSessionApplicationService(uow, identity)
-                    if sessions.current() != active_session:
-                        raise ValueError("De planningssessie is gewijzigd. Controleer de periode en bevestig opnieuw.")
-                    error = VolunteerPlanningApplicationService(uow, identity, catalog).synchronize(
-                        period=period,
-                        client=SportlinkVrijwilligersClient(SportlinkVrijwilligersAdapter()),
-                        client_id=_sportlink_client_id,
-                        persons=persons, imported_at=datetime.now().astimezone(),
-                        confirmed=replace_confirmed, source_revision=active_session.source_revision)
-                if error:
-                    st.error(error)
-                else:
-                    st.session_state.pop("initial-volunteer-error", None)
-                    st.session_state["sportlink-sync-result"] = "Sportlink-inroosteringen vernieuwd; tijdelijke DVK-planning vervangen."
-                    st.rerun()
-            except (ValueError, UnicodeError, VrijwilligersFetchError) as exc:
-                st.error(str(exc))
-        for signal in st.session_state.get("sportlink-booking-signals", ()):
-            st.error(signal.message)
-        sync_result = st.session_state.pop("sportlink-sync-result", None)
-        if sync_result:
-            st.success(sync_result)
-
-
 def _set_candidate_sources(session_id, sources):
     if (st.session_state.get("candidate-session-id") != session_id
             or st.session_state.get("candidate-context") != sources.context):
@@ -862,41 +837,6 @@ def _set_candidate_sources(session_id, sources):
 def _restore_candidate_sources(sessions, session_id):
     stored = sessions.candidate_sources(session_id)
     _set_candidate_sources(session_id if stored is not None else None, stored or PlanningCandidateSources())
-
-
-def _render_candidate_refresh(database, identity, session):
-    period = session.period
-    current_context = st.session_state.get("candidate-context")
-    season = current_context.source_period if current_context else suggested_season(period.start)
-    st.caption("Controleer of de handmatig vernieuwde exports bij dit seizoen horen. Sportlink is de bron voor het wedstrijdprogramma.")
-    source_period = st.text_input("Seizoen van Overzicht per periode", value=season, key="candidate-season")
-    st.caption("Het historische urenbestand is optioneel. Controleer zelf of het bij het vorige seizoen hoort.")
-    if st.button("Brongegevens vernieuwen", key="load-candidate-sources"):
-        context = error = None
-        with database.unit_of_work(migrate_schema=False) as uow:
-            revision = PlanningSessionApplicationService(uow, identity).configuration("classifications")
-        if revision is None:
-            st.error(CLASSIFICATION_REQUIRED)
-            return
-        classification = (current_context.source.classification_csv if current_context
-                          and current_context.source.classification_csv is not None
-                          else revision.classification_csv)
-        try:
-            with st.spinner("Lokale CSV-bronnen en wedstrijdprogramma laden…"):
-                context = CandidateContextApplicationService(identity).load(
-                    period=period, source_period=source_period,
-                    client_id=_sportlink_client_id,
-                    classification_csv=classification)
-        except CandidateSourceError as exc:
-            error = str(exc)
-        sources = PlanningCandidateSources(context, error, st.session_state.get("initial-volunteer-error"))
-        try:
-            with database.unit_of_work(migrate_schema=False) as uow:
-                PlanningSessionApplicationService(uow, identity).save_candidate_sources(session.session_id, sources)
-        except ValueError as exc:
-            st.error(str(exc))
-            return
-        _set_candidate_sources(session.session_id, sources)
 
 
 def _render_configuration_reload(database, identity, session, directory, revisions):
@@ -987,27 +927,14 @@ def _render_configuration_reload(database, identity, session, directory, revisio
                     st.rerun()
 
 
-def _render_export_processing(directory):
+def _render_export_processing(directory, database, period, previous):
     from dvk.export_set import (
-        destination_state, export_signal_counts, possible_assignments, publish_export_set, recover_export_set,
+        destination_state, export_signal_counts, possible_assignments,
     )
-    from dvk.sportlink_exports import EXPORT_FILENAMES, EXPORT_TRANSACTION, export_access
+    from dvk.sportlink_exports import EXPORT_FILENAMES, export_access
 
     with st.expander("Sportlink-exportbestanden handmatig verwerken"):
         rpa_ui.destination(directory)
-        if (directory / EXPORT_TRANSACTION).exists() or (directory / EXPORT_TRANSACTION).is_symlink():
-            st.error("Onvolledige exportvervanging. Bronimport blijft geblokkeerd tot herstel.")
-            if st.button("Exportset herstellen", key="recover-export-set"):
-                try:
-                    recover_export_set(directory)
-                except (ValueError, OSError) as exc:
-                    st.error(f"Herstel is niet voltooid. {exc}")
-                else:
-                    st.session_state["export-processing-result"] = "Exportmap hersteld. Broncontext ongewijzigd."
-                    st.rerun()
-            return
-        if message := st.session_state.pop("export-processing-result", None):
-            st.success(message)
         selected = st.file_uploader(
             "Selecteer de vijf reguliere Sportlink-exportbestanden",
             type=["csv"], accept_multiple_files=True, key="export-set-upload",
@@ -1062,18 +989,11 @@ def _render_export_processing(directory):
             notes = ", ".join(f"{EXPORT_FILENAMES[kind]} ({count})"
                               for kind, count in pending[2].items())
             st.warning(f"Inhoudelijke bronmeldingen: {notes}. De details blijven beschikbaar na het inlezen.")
-        st.warning("Bevestig het opslaan van de vijf bestanden en het vervangen van bestaande doelbestanden.")
-        if st.button("Exportset opslaan", key="confirm-export-set"):
-            try:
-                publish_export_set(directory, exports, confirmed=True, expected_state=pending[1])
-            except (ValueError, OSError) as exc:
-                st.error(f"Exportset niet verwerkt. {exc}")
-            else:
-                _clear_export_preview()
-                st.session_state["export-processing-result"] = (
-                    "Vijf exportbestanden opgeslagen. Gebruik Brongegevens vernieuwen om ze in te lezen."
-                )
-                st.rerun()
+        season = st.text_input("Seizoen van Overzicht per periode", value=suggested_season(period.start))
+        st.warning("Bevestig vervanging van de vijf bestanden en start van de nieuwe planning. "
+                   "Zorg dat noodzakelijke handmatige verwerking in Sportlink is afgehandeld.")
+        if st.button("Vervangen en nieuwe planning starten", key="confirm-export-set"):
+            _launch(database, period, previous, (exports, pending[1], validate_season(season)))
         if st.button("Annuleren", key="cancel-export-set"):
             _clear_export_preview()
             st.rerun()
@@ -1095,6 +1015,21 @@ def _render_sources():
         directory = None
         st.error(str(exc))
 
+    from dvk.sportlink_exports import EXPORT_TRANSACTION
+    from dvk.export_set import recover_export_set
+    if directory and ((directory / EXPORT_TRANSACTION).exists() or (directory / EXPORT_TRANSACTION).is_symlink()):
+        st.error("Onvolledige exportvervanging. Bronimport blijft geblokkeerd tot herstel.")
+        if st.button("Exportset herstellen", key="recover-export-set"):
+            try:
+                with rpa_ui.state.control():
+                    if rpa_ui.state.active():
+                        raise ValueError("Rond de actieve poging eerst af.")
+                    recover_export_set(directory)
+            except (ValueError, OSError) as exc:
+                st.error(f"Herstel is niet voltooid. {exc}")
+            else:
+                st.session_state["export-settings-result"] = "Exportmap hersteld. Broncontext ongewijzigd."
+                st.rerun()
     with st.form("export-settings"):
         value = st.text_input("Sportlink-exportmap", value=str(directory) if directory else "")
         if st.form_submit_button("Exportmap opslaan"):
@@ -1115,7 +1050,6 @@ def _render_sources():
     session = catalog = success = attempt = None
     matching = False
     roster = None
-    temporary_rows = ()
     revisions = {}
     if database.path.is_file():
         try:
@@ -1133,7 +1067,6 @@ def _render_sources():
                         catalog = sessions.catalog()
                     except ValueError as exc:
                         st.warning(str(exc))
-                    temporary_rows = PlanningApplicationService(identity, uow=uow).active_planning()
         except SchemaValidationError:
             session = None
             st.warning("De opgeslagen planning gebruikt een afwijkend databaseschema. Open Ledendienst Planning om dit te controleren.")
@@ -1144,10 +1077,6 @@ def _render_sources():
     if session:
         period = session.period
         st.caption(f"Actieve planningsperiode: {period.start:%d-%m-%Y} t/m {period.end:%d-%m-%Y}")
-        _render_candidate_refresh(database, identity, session)
-        if catalog is not None:
-            _render_volunteer_sync(database, identity, catalog, period, session,
-                                   temporary_rows, matching)
     else:
         st.info("Start een planningssessie via Ledendienst Planning om kandidaatbronnen of Sportlink-inroosteringen voor die periode op te halen.")
 
@@ -1171,8 +1100,6 @@ def _render_sources():
                  hide_index=True, height=225)
     rpa_ui.freshness()
     rpa_ui.render(directory)
-    if directory is not None:
-        _render_export_processing(directory)
     st.markdown("### Sportlink-API’s")
     st.dataframe([row for row in rows if row["Type"] == "API"], hide_index=True, height=115)
     _render_roster_discrepancies(roster)
@@ -1181,7 +1108,7 @@ def _render_sources():
                  hide_index=True, height=80)
     if message := st.session_state.pop("configuration-reload-result", None):
         st.success(message)
-    if directory is not None:
+    if directory is not None and not rpa_ui.state.active():
         _render_configuration_reload(database, identity, session, directory, revisions)
 
 
@@ -1475,7 +1402,7 @@ def _render_home():
     st.write("Kies een scherm via de zijbalk. Via Startscherm keer je altijd terug naar dit overzicht.")
     st.markdown("### Ledendiensten & Vrijwilligersbeleid")
     st.write("**Ledendienst Planning** — beschikbaar als prototype v0.5, in ontwikkeling.")
-    st.write("**Databronnen** — lokale exportmap instellen en bronnen vernieuwen.")
+    st.write("**Databronnen** — broninstellingen, actualiteit en historie.")
     st.write("**No-showmanagement** — zelfstandig registreren, historie en intrekken.")
     st.write("**Taakplichtcontrole** — beschikbare read-only functie binnen Ledendienst Planning.")
     st.write("**Rooster Generator** — operationele externe toepassing, nog niet geïntegreerd in DVK.")

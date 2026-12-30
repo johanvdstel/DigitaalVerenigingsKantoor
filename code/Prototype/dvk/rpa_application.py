@@ -40,12 +40,28 @@ def runtime_error():
 def configure(value):
     with state.control():
         item = state.active()
-        if item and item["phase"] == "publishing":
+        if item and (item.get("plan") or item["phase"] == "publishing"):
             raise ValueError("Rond eerst de publicatie of het herstel af.")
         return save_export_directory(value)
 
 
-def start():
+def fallback_available():
+    rows = state.history()
+    return bool(rows and rows[0].get("fallback")) or bool(runtime_error())
+
+
+def start_planning(database, period, previous, manual=None):
+    from .new_planning import NewPlanningApplicationService, planner_identity
+    from .sportlink_config import load_sportlink_client_id
+    load_sportlink_client_id()
+    with database.unit_of_work() as uow:
+        uow.begin_planning_write()
+        service = NewPlanningApplicationService(database, planner_identity())
+        plan = service.snapshot(uow, period, previous)
+        return start(plan, manual)
+
+
+def start(plan=None, manual=None):
     with state.control():
         if state.active() is not None or any(
                 len(p.name) == 32 and p.is_dir() for p in state.base().iterdir()):
@@ -58,14 +74,26 @@ def start():
         aid = uuid4().hex
         folder = state.attempt_path(aid)
         item = dict(id=aid, started=state.now(), directory=str(directory), before=before)
+        if plan:
+            item["plan"] = plan
+        if manual:
+            data, expected, season = manual
+            if not plan or not fallback_available() or expected != before:
+                raise ValueError("Controleer de handmatige terugval en bestemming opnieuw.")
+            validation = validate_export_set(data)
+            item.update(manual=True, hashes=dict(validation.sha256),
+                        counts=dict(validation.record_counts), season=season)
         state.save(item, "starting")
         try:
-            error = runtime_error()
+            error = None if manual else runtime_error()
             if error:
                 state.finish(item, "mislukt", error)
                 return aid
             folder.mkdir(mode=0o700)
             (folder / "work").mkdir(mode=0o700)
+            if manual:
+                for key, name in EXPORT_FILENAMES.items():
+                    (folder / "work" / name).write_bytes(data[key])
             start_supervisor(folder)
         except OSError:
             state.finish(item, "mislukt", "START_FAILED")
@@ -73,8 +101,11 @@ def start():
 
 
 def cancel(aid):
-    with state.control():
-        if state.active(aid)["phase"] not in ("starting", "running"):
+    # Dedicated gate keeps cancellation available during the publication lock.
+    with state.lock(state.base() / "cancel.lock"):
+        item = state.active(aid)
+        if item["phase"] not in ("starting", "running") and not (
+                item.get("plan") and item["phase"] in ("waiting", "processing", "publishing")):
             raise ValueError("Afbreken is niet meer mogelijk.")
         (state.regular(state.attempt_path(aid), True) / "cancel.request").touch(exist_ok=False)
 
@@ -188,29 +219,44 @@ def _settle(item):
                 raw = (target / METADATA_FILENAME).read_bytes()
                 if after != item["before"]:
                     meta = ExportMetadata.from_dict(json.loads(raw))
-                    ok = (meta.attempt_id == item["id"] and meta.origin == "rpa"
+                    ok = (meta.attempt_id == item["id"] and meta.origin == ("manual" if item.get("manual") else "rpa")
                           and meta.sha256 == item["hashes"] and meta.record_counts == item["counts"]
-                          and meta.exported_at.isoformat() == item["exported"]
+                          and (item.get("manual") or meta.exported_at.isoformat() == item["exported"])
                           and all(after[name] == meta.sha256[k] for k, name in EXPORT_FILENAMES.items()))
             if not ok and after != item["before"]:
                 raise ValueError
     except ERRORS:
         state.save(item, "publishing", code="RECOVERY_REQUIRED")
         return
+    if ok and item.get("plan"):
+        state.save(item, "processing", published=True)
+        return
     state.finish(item, "gepubliceerd" if ok else "mislukt",
                  item.get("code") if ok else "RESTORED")
 
 
-def decide(aid, publish):
+def decide(aid, publish, *, supervised=False):
     with state.control():
         item = state.active(aid)
-        if item["phase"] != "waiting":
+        if item["phase"] != "waiting" or bool(item.get("plan")) != supervised:
             raise ValueError("Deze set wacht niet op bevestiging.")
+        if supervised and (state.attempt_path(aid) / "cancel.request").exists():
+            state.finish(item, "afgebroken", "CANCELLED")
+            return
         if not publish:
             state.finish(item, "verworpen")
             return
         try:
-            _, meta, data = verified(item)
+            if item.get("manual"):
+                work = state.regular(state.attempt_path(aid) / "work", True)
+                data = {k: state.regular(work / name).read_bytes() for k, name in EXPORT_FILENAMES.items()}
+                if dict(validate_export_set(data).sha256) != item["hashes"]:
+                    raise ValueError
+                options = {}
+            else:
+                _, meta, data = verified(item)
+                options = dict(profile="rpa", exported_at=meta.exported_at, season_id=meta.season_id,
+                               season_start=meta.season_start, season_end=meta.season_end)
             target = default_export_directory().resolve(strict=True)
             with export_access(target):
                 if str(target) != item["directory"] or destination_state(target) != item["before"]:
@@ -221,8 +267,7 @@ def decide(aid, publish):
         state.save(item, "publishing")
         try:
             publish_export_set(target, data, confirmed=True, expected_state=item["before"],
-                               profile="rpa", attempt_id=aid, exported_at=meta.exported_at,
-                               season_id=meta.season_id, season_start=meta.season_start, season_end=meta.season_end)
+                               attempt_id=aid, **options)
         except ERRORS:
             item["code"] = "PUBLICATION_CHECK"
         _settle(item)
@@ -240,10 +285,13 @@ def recover():
             state.finish(item, item["outcome"])
         elif phase == "publishing":
             _settle(item)
-        elif phase in ("starting", "running", "waiting"):
+        elif phase in ("starting", "running", "waiting", "processing", "activating"):
             try:
                 with state.lock(state.base() / "supervisor.lock", 0):
-                    if item.get("stopped"):
+                    if phase in ("processing", "activating") and item.get("stopped"):
+                        from .planning_worker import complete
+                        complete(item, True, False)
+                    elif item.get("stopped"):
                         state.finish(item, "afgebroken", "OWNER_LOST")
                     elif phase == "starting":
                         if (datetime.now(TZ) - datetime.fromisoformat(item["started"])).total_seconds() > 30:

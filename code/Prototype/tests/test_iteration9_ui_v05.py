@@ -44,8 +44,7 @@ def test_real_group_order_ranks_home_facts_and_planning_roundtrip(operational_pa
                           thuisteamclubrelatiecode='OTHER',uitteamclubrelatiecode='BBDZ08H')
         matches.append(row(**values))
     ctx = replace(context(data,matches),period=PERIOD)
-    monkeypatch.setattr(CandidateContextApplicationService,'load',lambda *a,**k: ctx)
-    refresh_candidate_sources(app)
+    refresh_candidate_sources(app, ctx)
     app.session_state['selected_service_id'] = s.service_id
     app.run()
     assert not app.exception

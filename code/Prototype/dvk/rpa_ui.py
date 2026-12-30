@@ -65,105 +65,82 @@ def freshness():
     st.caption(" · ".join(f"{name}: {meta.record_counts[k]}" for k, name in EXPORT_FILENAMES.items()))
 
 
-def label(item, event, history):
-    if not item:
-        return "Beëindigd" if history else "Gereed"
-    if item["phase"] == "waiting":
-        return "Wacht op bevestiging"
-    if item["phase"] == "publishing":
-        return "Publiceren"
-    return "Aanmelden" if event.get("step") == "login" else "Bezig"
-
-
 def _details(row):
     step = STEPS.get(row.get("step"), "Voorbereiden")
     file = EXPORT_FILENAMES.get(row.get("dataset"), "")
     return f"{file} · {step}" if file else step
 
 
-def _render(directory):
-    item = state.active()
-    history = state.history()
-    last = history[0]["id"] if history else None
-    key = "rpa-last-display"
-    changed = key in st.session_state and st.session_state[key] != last
-    st.session_state[key] = last
-    if changed:
-        st.rerun()
-    event = {}
-    if item and item["phase"] == "running":
-        event = app.progress(item)
-    title = label(item, event, history)
-    st.markdown(f"**Sportlink-exportbestanden automatisch ophalen · {title}**")
-    if item:
-        aid = item["id"]
-        phase = item["phase"]
-        if phase in ("starting", "running"):
-            if title == "Aanmelden":
-                st.info("Meld u één keer aan in het nieuwe Chrome-venster. Laat Mijn overzicht open.")
-            number = event.get("number", 0)
-            st.progress(number / 5, text=f"{number} van 5 · {_details(event)}")
-            if (state.attempt_path(aid) / "cancel.request").exists():
-                st.info("Bezig met afbreken en opruimen.")
-            elif st.button("Afbreken", key="cancel-" + aid):
-                app.cancel(aid)
-                st.rerun()
-        elif phase == "waiting":
-            stamp = _moment(datetime.fromisoformat(item["exported"]))
-            st.write(f"Seizoen {item['season']} · Exportmoment {stamp}")
-            destination(item["directory"])
-            st.dataframe([
-                {"Exportbestand": name, "Records": item["counts"][key],
-                 "Meldingen": item["signals"].get(key, 0)}
-                for key, name in EXPORT_FILENAMES.items()
-            ], hide_index=True)
-            st.warning("Publiceren vervangt de vijf bestaande exportbestanden. "
-                       "De geladen broncontext en actieve planning blijven ongewijzigd.")
-            publish, discard = st.columns(2)
-            if publish.button("Publiceren", key="publish-" + aid, type="primary"):
-                with st.spinner("Publiceren"):
-                    app.decide(aid, True)
-                st.rerun()
-            if discard.button("Verwerpen", key="discard-" + aid):
-                app.decide(aid, False)
-                st.rerun()
-        elif phase == "publishing" and not item.get("code"):
-            st.info("De volledige set wordt gepubliceerd.")
-        else:
-            st.error("Beëindiging, opruiming of herstel is niet bevestigd. Start geen nieuwe poging."
-                     " Controleer het herstel van de exportmap en neem zo nodig contact op met beheer.")
-            if phase != "blocked" and st.button("Herstel controleren", key="settle-" + aid):
-                app.recover()
-                st.rerun()
+ADVICE.update({
+    "CONFIG": "Controleer de broninstellingen en API-toegang.",
+    "CSV": "Controleer de vijf CSV-bronnen en de configuratie in Databronnen.",
+    "VOLUNTEERS": "Vrijwilligers kon niet worden verwerkt. Controleer de taakcodes en API-toegang.",
+    "PROGRAM": "Programma kon niet worden verwerkt. Controleer de wedstrijden en API-toegang.",
+    "STORAGE": "Opslaan is mislukt. Controleer de lokale opslag en de exportmap.",
+    "PREPARATION": "De voorbereiding is onderbroken. Controleer de installatie.",
+})
+
+
+def result(row):
+    if row.get("activated"):
+        st.success("De nieuwe planning is gestart.")
+        return
+    message = "De nieuwe planning kon niet worden gestart."
+    if row.get("previous"):
+        message += " Je bestaande planning en tijdelijke indelingen zijn behouden."
+    if row.get("published"):
+        message += " De nieuwe exportbestanden blijven opgeslagen."
+    st.warning(message)
+    if row["code"] == "CANCELLED" and "LOGOUT_FAILED" in row["cleanup"]:
+        st.warning("De poging is afgebroken. De afmelding bij Sportlink kon niet worden bevestigd.")
     else:
-        if history:
-            row = history[0]
-            st.write(f"Laatste poging {row['outcome']} · {_details(row)}")
-            if row["outcome"] == "gepubliceerd":
-                st.success("Set gepubliceerd. Kies Brongegevens vernieuwen om deze in te lezen.")
-            cleanup = row["cleanup"]
-            if row["code"] == "CANCELLED" and "LOGOUT_FAILED" in cleanup:
-                st.warning("De poging is afgebroken. De afmelding bij Sportlink kon niet worden bevestigd.")
-                cleanup = [code for code in cleanup if code != "LOGOUT_FAILED"]
-            elif row["code"]:
-                st.warning(ADVICE.get(row["code"], "Controleer Sportlink en de exportmap. "
-                                      "Gebruik zo nodig handmatige import.") + " (" + row["code"] + ")")
-            if cleanup:
-                st.error("Controleer de afmelding en opruiming: " + ", ".join(cleanup))
-        st.write("Haal alle vijf exportbestanden op. Je meldt je eenmaal aan bij Sportlink.")
-        if st.button("Ophalen", key="rpa-start", disabled=directory is None):
-            app.start()
-            st.rerun()
-    if history:
-        with st.expander("Laatste tien exportpogingen"):
-            for row in history:
-                st.caption(f"{_moment(datetime.fromisoformat(row['ended']))} · {row['outcome']} · {_details(row)} · "
-                           f"{row['code'] or 'OK'} · {row['id']}")
+        st.info(ADVICE.get(row["code"], "Controleer Sportlink en de exportmap.") + " Start zo nodig opnieuw.")
+    if row["cleanup"]:
+        st.warning("Controleer de afmelding en opruiming in Sportlink.")
 
 
 @st.fragment(run_every=1)
+def progress(aid):
+    try:
+        app.recover()
+        item = state.active()
+        if not item or item["id"] != aid:
+            st.rerun()
+        phase = item["phase"]
+        if phase == "blocked" or item.get("code") == "RECOVERY_REQUIRED":
+            st.error("Herstel vereist. Controleer de processen en exportmap voordat je verdergaat.")
+            return
+        if phase == "activating":
+            st.info("Nieuwe planning openen")
+            return
+        if phase in ("starting", "running") and not item.get("manual"):
+            number = app.progress(item).get("number", 0)
+            if number:
+                st.progress(number / 5, text=f"Sportlink-exportbestanden ophalen — {number} van 5")
+            else:
+                st.info("Aanmelden bij Sportlink. Meld je eenmaal aan in Chrome.")
+        else:
+            st.info("Brongegevens verwerken")
+        if item.get("plan", {}).get("previous"):
+            st.caption("Je bestaande planning blijft behouden tot de nieuwe planning klaar is.")
+        if (state.attempt_path(aid) / "cancel.request").exists():
+            st.info("Bezig met afbreken en opruimen.")
+        elif st.button("Afbreken", key="cancel-" + aid):
+            app.cancel(aid)
+            st.rerun()
+    except app.ERRORS:
+        st.warning("Controleer de voortgang en de toegang tot de exportmap.")
+
+
 def render(directory):
     try:
-        _render(directory)
+        with st.expander("Laatste tien exportpogingen"):
+            for row in state.history():
+                details = _details(row)
+                if "published" in row:
+                    details += (" · exports gepubliceerd" if row["published"] else " · niet gepubliceerd")
+                    details += (" · planning gestart" if row["activated"] else " · planning niet gestart")
+                st.caption(f"{_moment(datetime.fromisoformat(row['ended']))} · {row['outcome']} · {details} · "
+                           f"{row['code'] or 'OK'} · {row['id']} " + " ".join(row["cleanup"]))
     except app.ERRORS:
-        st.error("De RPA-status of exportmap is niet beschikbaar. Controleer de locatie en toegangsrechten.")
+        st.error("De historie is niet beschikbaar. Controleer de toegangsrechten.")
