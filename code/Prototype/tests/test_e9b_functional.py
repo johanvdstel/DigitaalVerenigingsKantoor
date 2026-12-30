@@ -295,6 +295,12 @@ def test_upload_ui_preserves_planning_until_confirmation(sources, tmp_path):
                         for index, data in enumerate(files.values())]).run()
     app.button(key="prepare-export-set").click().run()
     assert any("Inhoudelijke bronmeldingen" in note.value for note in app.warning)
+    confirm = app.button(key="confirm-export-set")
+    actions, = [block for block in app.get("flex_container")
+                if [b.key for b in block.button] == [confirm.key, "cancel-export-set"]]
+    assert actions.proto.flex_container.direction == actions.proto.flex_container.HORIZONTAL
+    assert any("vervallen pas zodra" in m.value and "handmatige verwerking in Sportlink" in m.value
+               for m in app.warning)
     app.button(key="cancel-export-set").click().run()
     assert destination_state(folder) == original and calls == []
     app.button(key="prepare-export-set").click().run()

@@ -238,7 +238,7 @@ def test_ui_one_launch_across_navigation_and_second_tab(real_renewal, monkeypatc
         assert (folder / "cancel.request").exists()
         app.receive(item, 1, False, False)
     page.run()
-    assert any("tijdelijke indelingen zijn behouden" in msg.value for msg in page.warning)
+    assert any("Je bestaande planning is behouden." in msg.value for msg in page.warning)
     assert saved(db)[0].session_id == plan["previous"]
 
 

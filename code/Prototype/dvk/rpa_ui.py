@@ -60,12 +60,17 @@ def freshness():
         st.caption("Actualiteit gepubliceerde exportset onbekend.")
         return
     stamp = _moment(meta.exported_at) if meta.exported_at else "onbekend"
-    st.caption(f"Gepubliceerde set · {meta.origin} · export {stamp} · seizoen {meta.season_id or 'onbekend'}"
+    origin = {"rpa": "Automatisch", "manual": "Handmatig"}.get(meta.origin, "Onbekend")
+    st.caption(f"Gepubliceerde set · {origin} · export {stamp} · seizoen {meta.season_id or 'onbekend'}"
                f" · gepubliceerd {_moment(meta.published_at)}")
     st.caption(" · ".join(f"{name}: {meta.record_counts[k]}" for k, name in EXPORT_FILENAMES.items()))
 
 
 def _details(row):
+    if row.get("activated"):
+        return "Alle vijf exportbestanden verwerkt"
+    if row.get("outcome") == "gepubliceerd":
+        return "Alle vijf exportbestanden gepubliceerd"
     step = STEPS.get(row.get("step"), "Voorbereiden")
     file = EXPORT_FILENAMES.get(row.get("dataset"), "")
     return f"{file} · {step}" if file else step
@@ -85,15 +90,16 @@ def result(row):
     if row.get("activated"):
         st.success("De nieuwe planning is gestart.")
         return
-    message = "De nieuwe planning kon niet worden gestart."
+    cancelled = row["outcome"] == "afgebroken"
+    message = "De poging is afgebroken." if cancelled else "De nieuwe planning kon niet worden gestart."
     if row.get("previous"):
-        message += " Je bestaande planning en tijdelijke indelingen zijn behouden."
+        message += " Je bestaande planning is behouden."
     if row.get("published"):
         message += " De nieuwe exportbestanden blijven opgeslagen."
     st.warning(message)
     if row["code"] == "CANCELLED" and "LOGOUT_FAILED" in row["cleanup"]:
-        st.warning("De poging is afgebroken. De afmelding bij Sportlink kon niet worden bevestigd.")
-    else:
+        st.warning("De afmelding bij Sportlink kon niet worden bevestigd.")
+    elif row["code"] != "CANCELLED":
         st.info(ADVICE.get(row["code"], "Controleer Sportlink en de exportmap.") + " Start zo nodig opnieuw.")
     if row["cleanup"]:
         st.warning("Controleer de afmelding en opruiming in Sportlink.")
@@ -111,16 +117,19 @@ def progress(aid):
             st.error("Herstel vereist. Controleer de processen en exportmap voordat je verdergaat.")
             return
         if phase == "activating":
-            st.info("Nieuwe planning openen")
+            st.info("De nieuwe planning wordt voorbereid.")
             return
         if phase in ("starting", "running") and not item.get("manual"):
-            number = app.progress(item).get("number", 0)
-            if number:
-                st.progress(number / 5, text=f"Sportlink-exportbestanden ophalen — {number} van 5")
+            event = app.progress(item)
+            number = event.get("number", 0)
+            if event.get("step") == "login":
+                st.info("Meld je aan bij Sportlink.")
+            elif number and event.get("step") not in {"validate_set", "logout", "cleanup", "handoff"}:
+                st.progress(number / 5, text=f"Sportlink-gegevens ophalen ({number} van 5).")
             else:
-                st.info("Aanmelden bij Sportlink. Meld je eenmaal aan in Chrome.")
+                st.info("De brongegevens worden vernieuwd.")
         else:
-            st.info("Brongegevens verwerken")
+            st.info("De brongegevens worden vernieuwd.")
         if item.get("plan", {}).get("previous"):
             st.caption("Je bestaande planning blijft behouden tot de nieuwe planning klaar is.")
         if (state.attempt_path(aid) / "cancel.request").exists():

@@ -109,7 +109,7 @@ def _planning_entry(database, identity, session):
             known = VolunteerPlanningApplicationService(uow, identity, session.catalog).source(session.period)[2]
         st.info(f"Bewaarde planning: {_period_label(session.period)}")
         st.caption(_source_label(stored.context if stored else None, known))
-        if st.button("Bestaande planning hervatten", key="resume-planning"):
+        if st.button("Bestaande planning hervatten", key="resume-planning", type="primary"):
             st.session_state.pop("renewal", None)
             st.session_state["planning-resumed"] = session.session_id
             st.session_state.pop("planning-close-request", None)
@@ -135,23 +135,24 @@ def _planning_entry(database, identity, session):
     st.warning("Bij het starten van een nieuwe planning worden alle brongegevens vernieuwd. "
                "Eventuele tijdelijke DVK-indelingen gaan verloren zodra de nieuwe planning succesvol is gestart. "
                "Bestaande Sportlink-inroosteringen blijven behouden.")
-    st.caption("Je meldt je eenmaal aan bij Sportlink. DVK haalt vijf exports op, controleert en publiceert ze automatisch.")
+    st.caption("Je meldt je eenmaal aan bij Sportlink. DVK vernieuwt de brongegevens automatisch.")
     previous = session.session_id if session else None
-    start = st.button("Start nieuwe planning", key="activate-planning", type="primary")
-    if session:
-        if start:
-            st.session_state["planning-close-request"] = (session.session_id, period)
-        pending = st.session_state.get("planning-close-request")
-        start = False
-        if pending == (session.session_id, period):
-            st.warning("De tijdelijke DVK-indelingen vervallen. Bevestig dat ze niet meer nodig zijn "
-                       "en dat de noodzakelijke handmatige verwerking in Sportlink is afgehandeld.")
-            start = st.button("Vervangen en nieuwe planning starten", key="confirm-close-planning")
+    pending = st.session_state.get("planning-close-request")
+    if session and pending == (previous, period):
+        st.warning("De tijdelijke DVK-indelingen vervallen zodra de nieuwe planning succesvol is gestart. "
+                   "Bevestig dat ze niet meer nodig zijn en dat de noodzakelijke handmatige verwerking "
+                   "in Sportlink is afgehandeld.")
+        with st.container(horizontal=True):
+            start = st.button("Vervangen en nieuwe planning starten", key="confirm-close-planning", type="primary")
             if st.button("Annuleren", key="cancel-close-planning"):
                 st.session_state.pop("planning-close-request", None)
                 st.rerun()
-        elif pending is not None:
-            st.session_state.pop("planning-close-request")
+    else:
+        st.session_state.pop("planning-close-request", None)
+        start = st.button("Start nieuwe planning", key="activate-planning", type="primary")
+        if start and session:
+            st.session_state["planning-close-request"] = (previous, period)
+            st.rerun()
     if start:
         _launch(database, period, previous)
     try:
@@ -382,11 +383,14 @@ def _render_dashboard_sources(container, candidate_context, known, period, succe
         render(" · ".join(messages))
     with details:
         with st.popover("Bronstatus bekijken"), st.container(key="planner-source-details"):
-            st.dataframe(planning_source_rows(
+            source_rows = planning_source_rows(
                 context=candidate_context, load_error=load_error,
                 volunteer_success=success, volunteer_attempt=attempt, volunteer_matching=known,
                 volunteer_error=st.session_state.get("initial-volunteer-error"),
-            ), hide_index=True, height=280)
+            )
+            st.dataframe(source_rows, hide_index=True, height=280, width="stretch",
+                         column_config=_source_columns(mixed=True))
+            _source_notes(source_rows)
             st.button("Naar Databronnen", key="planner-sources", on_click=_navigate, args=("sources",))
             if load_error:
                 st.error(load_error)
@@ -989,19 +993,45 @@ def _render_export_processing(database, period, previous):
         if pending[2]:
             notes = ", ".join(f"{EXPORT_FILENAMES[kind]} ({count})"
                               for kind, count in pending[2].items())
-            st.warning(f"Inhoudelijke bronmeldingen: {notes}. De details blijven beschikbaar na het inlezen.")
+            st.warning(f"Inhoudelijke bronmeldingen: {notes}. Bekijk de details na de start in Databronnen.")
         season = st.text_input("Seizoen van Overzicht per periode", value=suggested_season(period.start))
-        st.warning("Bevestig vervanging van de vijf bestanden en start van de nieuwe planning. "
+        st.warning("Bevestig de vervanging van de vijf bestanden en de start van de nieuwe planning. "
+                   "Eventuele tijdelijke DVK-indelingen vervallen pas zodra de nieuwe planning succesvol is gestart. "
                    "Zorg dat noodzakelijke handmatige verwerking in Sportlink is afgehandeld.")
-        if st.button("Vervangen en nieuwe planning starten", key="confirm-export-set"):
-            _launch(database, period, previous, (exports, pending[1], validate_season(season)))
-        if st.button("Annuleren", key="cancel-export-set"):
-            _clear_export_preview()
-            st.rerun()
+        with st.container(horizontal=True):
+            if st.button("Vervangen en nieuwe planning starten", key="confirm-export-set"):
+                _launch(database, period, previous, (exports, pending[1], validate_season(season)))
+            if st.button("Annuleren", key="cancel-export-set"):
+                _clear_export_preview()
+                st.rerun()
 
 
 def _clear_export_preview():
     st.session_state.pop("export-set-preview", None)
+
+
+def _source_columns(*, mixed=False):
+    # The source type is shared within each Databronnen section.
+    return {
+        "Databron": st.column_config.TextColumn(width=205, pinned=True),
+        "Type": st.column_config.TextColumn(width=55) if mixed else None,
+        "Laatst ingelezen door DVK": st.column_config.TextColumn("Ingelezen", width=150,
+                                                               help="Laatst ingelezen door DVK"),
+        "Status": st.column_config.TextColumn(width=160),
+        "Bruikbaarheid": st.column_config.TextColumn(width=165),
+        "Beschikbaarheid": st.column_config.TextColumn("Toegang", width=155,
+                                                       help="Beschikbaarheid in de ingestelde map"),
+        "Verplicht": st.column_config.TextColumn(width=85),
+        "Toelichting": None,
+    }
+
+
+def _source_notes(rows):
+    if any(row["Toelichting"] for row in rows):
+        with st.expander("Toelichting per bron"):
+            for row in rows:
+                if row["Toelichting"]:
+                    st.text(f"{row['Databron']} · {row['Toelichting']}")
 
 
 def _render_sources():
@@ -1092,21 +1122,26 @@ def _render_sources():
                                 volunteer_success=success, volunteer_attempt=attempt,
                                 volunteer_matching=matching, availability=availability,
                                 volunteer_error=volunteer_error)
-    st.markdown("### Sportlink-exportbestanden")
+    st.markdown("### Sportlink-exportbestanden (CSV)")
     st.caption("Beschikbaarheid hoort bij de ingestelde map. Inleesstatus toont het laatst bekende resultaat voor de actieve planning.")
     if context and context.source_directory and context.source_directory != directory:
         st.info(f"De getoonde inleesstatus komt uit de eerder gebruikte map: {context.source_directory}.")
     csv_rows = [row for row in rows if row["Type"] == "CSV"]
-    st.dataframe([row for row in csv_rows if row["Databron"] != HISTORICAL_FILENAME],
-                 hide_index=True, height=225)
+    regular = [row for row in csv_rows if row["Databron"] != HISTORICAL_FILENAME]
+    options = dict(hide_index=True, width="stretch", column_config=_source_columns())
+    st.dataframe(regular, height=225, **options)
+    _source_notes(regular)
     rpa_ui.freshness()
     rpa_ui.render(directory)
     st.markdown("### Sportlink-API’s")
-    st.dataframe([row for row in rows if row["Type"] == "API"], hide_index=True, height=115)
+    api_rows = [row for row in rows if row["Type"] == "API"]
+    st.dataframe(api_rows, height=115, **options)
+    _source_notes(api_rows)
     _render_roster_discrepancies(roster)
-    st.markdown("### Historische urenbron")
-    st.dataframe([row for row in csv_rows if row["Databron"] == HISTORICAL_FILENAME],
-                 hide_index=True, height=80)
+    st.markdown("### Historische urenbron (CSV)")
+    historical = [row for row in csv_rows if row["Databron"] == HISTORICAL_FILENAME]
+    st.dataframe(historical, height=80, **options)
+    _source_notes(historical)
     if message := st.session_state.pop("configuration-reload-result", None):
         st.success(message)
     if directory is not None and not rpa_ui.state.active():

@@ -180,12 +180,16 @@ def test_planning_progress_across_independent_views(waiting, monkeypatch):
 
     state.save(item, "running")
     state.write(folder / "status.json", dict(attempt_id=aid, step="login", dataset=None, number=0))
-    screen("Aanmelden", ["Afbreken"])
+    screen("Meld je aan bij Sportlink.", ["Afbreken"])
+    for n in range(1, 6):
+        state.write(folder / "status.json", dict(attempt_id=aid, step="search", dataset="leden", number=n))
+        view = AppTest.from_string(f"from dvk.rpa_ui import progress; progress('{aid}')").run(timeout=10)
+        assert view.get("progress")[0].proto.text == f"Sportlink-gegevens ophalen ({n} van 5)."
     for phase in ("waiting", "publishing", "processing"):
         state.save(item, phase)
-        screen("Brongegevens verwerken", ["Afbreken"])
+        screen("De brongegevens worden vernieuwd.", ["Afbreken"])
     state.save(item, "activating")
-    screen("Nieuwe planning openen", [])
+    screen("De nieuwe planning wordt voorbereid.", [])
 
 
 def test_lost_supervisor_after_complete_handoff(waiting):

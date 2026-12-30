@@ -27,7 +27,7 @@ def test_ready_and_manual_route(tmp_path, outcome):
     assert not page.exception
     assert not any(b.key == "rpa-start" for b in page.button)
     page.button(key="nav-planning").click().run()
-    assert any("vijf exports" in c.value for c in page.caption)
+    assert any("vernieuwt de brongegevens automatisch" in c.value for c in page.caption)
     panel, = [e for e in page.expander if e.label == "Sportlink-exportbestanden handmatig verwerken"]
     assert not panel.proto.expanded
     assert panel.get("file_uploader")[0].key == "export-set-upload"
@@ -64,3 +64,36 @@ def test_cancel_feedback(monkeypatch, failed):
     assert ("afmelding bij Sportlink kon niet worden bevestigd" in messages) == failed
     assert not page.error
     assert row["cleanup"] == (["LOGOUT_FAILED"] if failed else [])
+
+@pytest.mark.parametrize("outcome,activated", [("gestart", True), ("mislukt", False), ("afgebroken", False)])
+def test_history_scope(monkeypatch, outcome, activated):
+    row = dict(id="c"*32, ended="2026-12-28T22:18:49+00:00", outcome=outcome, step="download",
+               dataset="vrijwilligers_periode", activated=activated, published=activated,
+               code=None if activated else "DOWNLOAD_FAILED", cleanup=[])
+    caption = view(monkeypatch, history=[row]).caption[0].value
+    assert ("Alle vijf exportbestanden verwerkt" in caption) == activated
+    assert ("Overzicht per periode.csv · Downloaden" in caption) != activated
+    assert (row["code"] or "OK") in caption and row["id"] in caption
+
+
+@pytest.mark.parametrize("origin,label", [("rpa", "Automatisch"), ("manual", "Handmatig")])
+def test_origin_label(monkeypatch, origin, label):
+    from datetime import datetime
+    from types import SimpleNamespace
+    meta = SimpleNamespace(origin=origin, published_at=datetime.now().astimezone(), exported_at=None,
+                           season_id=None, record_counts=dict.fromkeys(EXPORT_FILENAMES, 5))
+    monkeypatch.setattr(rpa_ui, "read_export_metadata", lambda _: (meta, "verified"))
+    page = AppTest.from_string("from dvk.rpa_ui import freshness; freshness()").run()
+    assert f"Gepubliceerde set · {label} ·" in page.caption[0].value
+    assert meta.origin == origin
+
+
+@pytest.mark.parametrize("previous", [True, False])
+@pytest.mark.parametrize("outcome", ["mislukt", "afgebroken"])
+def test_result_only_mentions_existing_planning(previous, outcome):
+    row = dict(outcome=outcome, previous=previous, cleanup=[],
+               code="CANCELLED" if outcome == "afgebroken" else "PROGRAM")
+    page = AppTest.from_string(f"from dvk.rpa_ui import result; result({row!r})").run()
+    message = page.warning[0].value
+    assert ("Je bestaande planning is behouden." in message) == previous
+    assert ("De poging is afgebroken." in message) == (outcome == "afgebroken")
